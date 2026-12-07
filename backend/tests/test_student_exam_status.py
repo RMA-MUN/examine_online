@@ -148,4 +148,4 @@ async def test_get_paper_merges_redis_autosave_into_saved_answers(db: AsyncSessi
         paper, error = await get_paper(db, exam.id, student.id)
 
     assert error is None
-    assert paper["saved_answers"].get(str(q2.id)) == "B"
+    assert paper["saved_answers"].get(q2.id) == "B"

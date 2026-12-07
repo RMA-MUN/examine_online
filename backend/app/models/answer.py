@@ -29,6 +29,7 @@ class Answer(Base):
         comment="当前得分来源：pending=待评分, ai=AI评分, teacher=教师评分, auto=客观题自动判分, failed=AI评分失败",
     )
     override_reason = Column(Text, comment="教师改分原因")
+    teacher_comment = Column(Text, comment="教师评语（学生可见）")
     created_at = Column(DateTime, server_default=func.now())
 
     record = relationship("ExamRecord", backref="answers")
