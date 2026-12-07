@@ -41,6 +41,8 @@ services:
       DATABASE_URL: mysql+asyncmy://root:${MYSQL_ROOT_PASSWORD:-root}@mysql:3306/exam_system
       REDIS_URL: redis://redis:6379/0
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      # 开发/演示默认密钥；生产环境请在项目根目录 .env 中覆盖
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-change-me-exam-system}
     depends_on:
       mysql:
         condition: service_healthy

@@ -131,7 +131,7 @@ docker compose logs -f backend
 - 后端接口文档：http://localhost:8000/docs
 - 停止（保留数据）：`docker compose down`
 - 重置演示数据：`docker compose down -v && docker compose up -d --build`（删卷后下次启动自动重写种子）
-- 本地 `backend/.env`（如有）会被自动载入 JWT / AI 配置；数据库与 Redis 地址由 compose 自动覆盖为容器内地址，无需手改。
+- 本地 `backend/.env`（如有）会被自动载入 AI 配置；`JWT_SECRET_KEY` 请写在项目根目录 `.env`（未设置时使用 compose 内置开发默认值），数据库与 Redis 地址由 compose 自动覆盖为容器内地址，无需手改。
 - 如需从宿主直连容器 MySQL（如 Navicat），取消 `docker-compose.yml` 中 mysql `ports` 注释并在 `.env.docker.example` 复制出的 `.env` 里改 `MYSQL_PORT`。
 
 ### 本地启动（开发调试）
