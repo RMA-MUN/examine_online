@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { App, Button, Modal } from 'antd';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
-import { getExam, getPaper, saveAnswers, submitExam, recordSwitch, getSwitchStatus, reportEvent, getAnnouncements } from '../../../api/exams';
+import { getExam, getPaper, saveAnswers, submitExam, recordSwitch, getSwitchStatus, getAnnouncements } from '../../../api/exams';
 import QuestionRenderer from '../../../components/QuestionRenderer';
 import EmptyState from '../../../components/EmptyState';
 import useAuthStore from '../../../store/auth';
@@ -78,7 +78,7 @@ const ExamTaking = () => {
     };
   }, [examId]);
 
-  // 切屏检测(原逻辑)：上报补全——recordSwitch 计数 + events 明细双写，任一失败都不阻塞作答
+  // 切屏检测(原逻辑)：recordSwitch 已同时完成计数与事件明细写入，避免重复上报导致双倍计数
   useEffect(() => {
     const handleVisibilityChange = async () => {
       if (document.hidden) {
@@ -87,11 +87,6 @@ const ExamTaking = () => {
           await recordSwitch(Number(examId));
         } catch {
           /* 后端不可用时忽略，仅展示用 */
-        }
-        try {
-          await reportEvent(Number(examId), 'switch');
-        } catch {
-          /* 明细上报失败不阻塞作答 */
         }
       }
     };

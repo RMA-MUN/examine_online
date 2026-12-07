@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { App } from 'antd';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import ExamTaking from './index';
@@ -108,4 +108,20 @@ test('未切屏时不显示切屏 banner', async () => {
   const { container } = renderTaking();
   await screen.findByText('《数据结构与算法》期中考试');
   expect(container.querySelector('.banner-danger, .banner-warn')).toBeNull();
+});
+
+test('一次切屏只调用 recordSwitch，不重复上报 switch 事件', async () => {
+  const reportSpy = vi.spyOn(examsApi, 'reportEvent').mockResolvedValue({
+    code: 200, message: 'success', data: null,
+  } as never);
+  renderTaking();
+  await screen.findByText('《数据结构与算法》期中考试');
+
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+  document.dispatchEvent(new Event('visibilitychange'));
+
+  await waitFor(() => expect(examsApi.recordSwitch).toHaveBeenCalledTimes(1));
+  expect(reportSpy).not.toHaveBeenCalled();
+  reportSpy.mockRestore();
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
 });
