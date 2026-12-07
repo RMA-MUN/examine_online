@@ -9,8 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.main import app
+from app.models.ai_grading_task import AiGradingTask
+from app.models.answer import Answer
 from app.models.course import Course
 from app.models.exam_record import ExamRecord
+from app.models.question import Question
 from app.models.user import User
 from app.services.exam_service import create_exam
 from app.services.teacher_subject_service import assign_subject_to_teacher
@@ -79,3 +82,66 @@ async def test_finalize_graded_record_rejected(client, db: AsyncSession):
     teacher, record = await _make_teacher_and_record(db, "graded")
     resp = await client.put(f"/api/records/{record.id}/finalize", headers=_auth_header(teacher))
     assert resp.status_code == 400
+
+
+async def _add_answer(
+    db: AsyncSession,
+    record: ExamRecord,
+    *,
+    grading_source: str = "auto",
+    with_pending_task: bool = False,
+) -> Answer:
+    question = Question(
+        exam_id=record.exam_id,
+        type="essay",
+        content="简答题",
+        answer="参考答案",
+        score=10,
+        sort_order=1,
+    )
+    db.add(question)
+    await db.flush()
+    answer = Answer(
+        record_id=record.id,
+        question_id=question.id,
+        student_answer="学生答案",
+        score=0,
+        grading_source=grading_source,
+    )
+    db.add(answer)
+    await db.flush()
+    if with_pending_task:
+        db.add(AiGradingTask(answer_id=answer.id, status="pending"))
+    await db.commit()
+    await db.refresh(answer)
+    return answer
+
+
+@pytest.mark.asyncio
+async def test_finalize_rejected_when_ai_task_pending(client, db: AsyncSession):
+    teacher, record = await _make_teacher_and_record(db, "submitted")
+    await _add_answer(db, record, grading_source="pending", with_pending_task=True)
+
+    resp = await client.put(f"/api/records/{record.id}/finalize", headers=_auth_header(teacher))
+
+    assert resp.status_code == 409
+    await db.refresh(record)
+    assert record.status == "submitted"
+
+
+@pytest.mark.asyncio
+async def test_grade_answer_rejected_after_finalize(client, db: AsyncSession):
+    teacher, record = await _make_teacher_and_record(db, "submitted")
+    answer = await _add_answer(db, record, grading_source="auto")
+
+    assert (
+        await client.put(f"/api/records/{record.id}/finalize", headers=_auth_header(teacher))
+    ).status_code == 200
+
+    resp = await client.put(
+        f"/api/answers/{answer.id}/grade",
+        json={"score": 10},
+        headers=_auth_header(teacher),
+    )
+
+    assert resp.status_code == 409

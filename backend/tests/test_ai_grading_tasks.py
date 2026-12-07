@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 
 from app.models.ai_grading_task import AiGradingTask
 from app.models.answer import Answer
+from app.models.exam_record import ExamRecord
 from app.schemas.ai_grading import AiGradingResult
 from app.services.ai_grading_service import (
     complete_ai_grading_task,
@@ -276,3 +277,32 @@ async def test_grading_call_aborted_when_lock_lost(db, monkeypatch):
         await worker_mod.grade_essay_with_lock_renewal(db, 1, "w1", object(), renew_interval=0.05)
 
     assert cancelled == [1]
+
+
+@pytest.mark.asyncio
+async def test_complete_does_not_change_score_when_record_graded(db):
+    record = ExamRecord(
+        id=1,
+        student_id=1,
+        exam_id=1,
+        start_time=datetime.now(),
+        status="graded",
+        score=5,
+    )
+    db.add(record)
+    answer = await _create_answer(db)
+    answer.score = 2
+    await db.flush()
+    task = await _create_task(db, answer.id, status="processing", locked_by="w1")
+
+    result = await complete_ai_grading_task(
+        db, task.id, _make_result(score=3), "test-model", worker_id="w1"
+    )
+
+    assert result is True
+    await db.refresh(answer)
+    await db.refresh(record)
+    await db.refresh(task)
+    assert answer.score == 2
+    assert record.score == 5
+    assert task.status == "completed"

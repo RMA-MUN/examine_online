@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.ai_grading_task import AiGradingTask
 from app.models.answer import Answer
+from app.models.exam_record import ExamRecord
 from app.schemas.ai_grading import AiGradingResult
 from app.schemas.question import RubricItem
 
@@ -150,14 +151,19 @@ async def complete_ai_grading_task(
     answer = await db.scalar(select(Answer).where(Answer.id == task.answer_id).with_for_update())
     if not answer:
         raise ValueError("AI 评分答案不存在")
+    record = await db.scalar(
+        select(ExamRecord).where(ExamRecord.id == answer.record_id).with_for_update()
+    )
+    record_locked = record is not None and record.status == "graded"
 
     now = datetime.now()
     answer.ai_score = result.score
     answer.ai_feedback = result.model_dump()
     answer.ai_model = model_name
     answer.ai_graded_at = now
-    # 仅当答案仍处于待批改/纯 AI 状态时采用 AI 分数；教师已人工批改过的答案不被覆盖
-    if answer.grading_source in {"pending", "ai"}:
+    # 仅当答案仍处于待批改/纯 AI 状态且记录未终评时采用 AI 分数；
+    # 教师已人工批改或成绩已终评的答案不被覆盖。
+    if not record_locked and answer.grading_source in {"pending", "ai"}:
         answer.score = result.score
         answer.grading_source = "ai"
         from app.services.grading_service import recalculate_total_score
