@@ -50,6 +50,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # 前端需要读取下载文件名，跨域时必须显式暴露该响应头
+    expose_headers=["Content-Disposition"],
 )
 
 app.include_router(auth_router)

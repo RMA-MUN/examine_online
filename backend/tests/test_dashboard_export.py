@@ -268,14 +268,13 @@ async def test_student_cannot_request_teacher_dataset(student_db, student_user):
 def test_cors_exposes_content_disposition_header():
     from app.main import app
 
-    with TestClient(app) as client:
-        response = client.options(
-            "/api/statistics/dashboard/export?format=csv",
-            headers={
-                "Origin": "http://localhost:3000",
-                "Access-Control-Request-Method": "GET",
-            },
-        )
+    # 不使用 with TestClient(app)，避免触发 lifespan 连接真实数据库；
+    # expose_headers 只出现在简单响应上，用 GET 校验而不是 OPTIONS 预检。
+    client = TestClient(app)
+    response = client.get(
+        "/api/health",
+        headers={"Origin": "http://localhost:3000"},
+    )
 
     assert response.status_code == 200
     exposed_headers = response.headers.get("access-control-expose-headers", "")
