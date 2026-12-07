@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 from unittest.mock import AsyncMock, patch
 
@@ -117,3 +118,34 @@ async def test_get_paper_rejects_submitted_record_when_cache_missing(db: AsyncSe
 
     assert paper is None
     assert error is not None
+
+
+@pytest.mark.asyncio
+async def test_get_paper_merges_redis_autosave_into_saved_answers(db: AsyncSession):
+    student = await _make_student(db, "s_autosave")
+    exam = await _make_exam(db, status="published")
+    q1 = Question(exam_id=exam.id, type="single", content="1+1=?",
+                  answer="2", score=5, options='["1","2"]', sort_order=1)
+    q2 = Question(exam_id=exam.id, type="single", content="2+2=?",
+                  answer="4", score=5, options='["2","4"]', sort_order=2)
+    db.add_all([q1, q2])
+    record = ExamRecord(student_id=student.id, exam_id=exam.id,
+                        start_time=datetime.now(), status="ongoing")
+    db.add(record)
+    await db.commit()
+    await db.refresh(record)
+    await db.refresh(q1)
+    await db.refresh(q2)
+
+    async def fake_get(key):
+        if key.startswith("exam:autosave:"):
+            return json.dumps({str(q2.id): "B"})
+        return None
+
+    with patch("app.services.exam_student_service.redis_client") as mock_redis:
+        mock_redis.get = AsyncMock(side_effect=fake_get)
+        mock_redis.set = AsyncMock()
+        paper, error = await get_paper(db, exam.id, student.id)
+
+    assert error is None
+    assert paper["saved_answers"].get(str(q2.id)) == "B"

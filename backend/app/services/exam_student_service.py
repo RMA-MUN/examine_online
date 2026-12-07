@@ -209,12 +209,24 @@ async def get_paper(db: AsyncSession, exam_id: int, student_id: int):
             "score": q.score
         })
     
-    # 获取已保存的答案
+    # 获取已保存的答案：数据库持久化答案 + Redis 自动保存草稿，后者覆盖前者
     result = await db.execute(
         select(Answer).where(Answer.record_id == record_id)
     )
     answers = result.scalars().all()
-    saved_answers = {a.question_id: a.student_answer for a in answers}
+    saved_answers = {
+        str(a.question_id): a.student_answer
+        for a in answers
+        if a.student_answer is not None
+    }
+    cached_answers = await redis_client.get(f"exam:autosave:{exam_id}:{student_id}")
+    if isinstance(cached_answers, str):
+        try:
+            autosaved = json.loads(cached_answers)
+            if isinstance(autosaved, dict):
+                saved_answers.update({str(k): v for k, v in autosaved.items()})
+        except (ValueError, TypeError):
+            pass
     
     return {
         "record_id": record_id,
@@ -280,12 +292,23 @@ async def submit_exam(db: AsyncSession, exam_id: int, student_id: int, submitted
         await db.rollback()
         return None, "考试已提交，请勿重复提交"
 
-    # 优先使用交卷请求携带的答案，避免依赖30秒自动保存的时机
-    if submitted_answers:
-        answers = submitted_answers
-    else:
+    # 合并自动保存与交卷请求：请求答案优先，未携带的题目回退到 Redis 自动保存，
+    # 避免刷新页面后只答少量题目就交卷时丢掉此前已保存的答案。
+    cached_answers = None
+    try:
         cached_answers = await redis_client.get(f"exam:autosave:{exam_id}:{student_id}")
-        answers = json.loads(cached_answers) if cached_answers else {}
+    except Exception:
+        cached_answers = None
+    answers = {}
+    if isinstance(cached_answers, str):
+        try:
+            cached = json.loads(cached_answers)
+            if isinstance(cached, dict):
+                answers = cached
+        except (ValueError, TypeError):
+            answers = {}
+    if isinstance(submitted_answers, dict):
+        answers.update(submitted_answers)
     
     # 获取题目
     result = await db.execute(
@@ -322,6 +345,10 @@ async def submit_exam(db: AsyncSession, exam_id: int, student_id: int, submitted
                 answer.is_correct = is_correct
                 answer.score = q.score if is_correct else 0
                 total_score += answer.score
+            # 客观题默认标记为自动判分完成；填空题判错时保留 pending 送 AI 复核
+            answer.grading_source = "auto"
+            if q.type == "blank" and answer.is_correct is False:
+                answer.grading_source = "pending"
         
         db.add(answer)
         await db.flush()

@@ -23,10 +23,10 @@ class Answer(Base):
     ai_model = Column(String(128), comment="AI 模型名")
     ai_graded_at = Column(DateTime, comment="AI 评分时间")
     grading_source = Column(
-        Enum("pending", "ai", "teacher", "failed"),
+        Enum("pending", "ai", "teacher", "auto", "failed"),
         nullable=False,
         default="pending",
-        comment="当前得分来源",
+        comment="当前得分来源：pending=待评分, ai=AI评分, teacher=教师评分, auto=客观题自动判分, failed=AI评分失败",
     )
     override_reason = Column(Text, comment="教师改分原因")
     created_at = Column(DateTime, server_default=func.now())

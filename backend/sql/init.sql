@@ -162,7 +162,7 @@ CREATE TABLE IF NOT EXISTS answers (
     ai_feedback JSON NULL,
     ai_model VARCHAR(128) NULL,
     ai_graded_at DATETIME(6) NULL,
-    grading_source ENUM('pending', 'ai', 'teacher', 'failed') NOT NULL DEFAULT 'pending',
+    grading_source ENUM('pending', 'ai', 'teacher', 'auto', 'failed') NOT NULL DEFAULT 'pending',
     override_reason TEXT NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
@@ -359,6 +359,18 @@ SET @sql = IF(
     (SELECT COUNT(*) FROM information_schema.COLUMNS
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'answers' AND COLUMN_NAME = 'override_reason') = 0,
     'ALTER TABLE answers ADD COLUMN override_reason TEXT NULL',
+    'SELECT 1'
+);
+PREPARE statement FROM @sql;
+EXECUTE statement;
+DEALLOCATE PREPARE statement;
+
+-- 3.10a answers.grading_source 枚举扩展：加入客观题自动判分来源 auto
+SET @sql = IF(
+    (SELECT COUNT(*) FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'answers'
+       AND COLUMN_NAME = 'grading_source' AND COLUMN_TYPE LIKE '%auto%') = 0,
+    'ALTER TABLE answers MODIFY COLUMN grading_source ENUM(''pending'',''ai'',''teacher'',''auto'',''failed'') NOT NULL DEFAULT ''pending''',
     'SELECT 1'
 );
 PREPARE statement FROM @sql;

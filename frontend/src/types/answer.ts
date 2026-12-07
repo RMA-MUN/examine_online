@@ -14,7 +14,7 @@ export interface AiGrading {
   question_id: number;
   record_id: number;
   grading_status: 'pending' | 'processing' | 'completed' | 'failed' | string;
-  grading_source: 'pending' | 'ai' | 'teacher' | 'failed' | string;
+  grading_source: 'pending' | 'ai' | 'teacher' | 'auto' | 'failed' | string;
   ai_score?: number | null;
   ai_feedback?: {
     reasoning?: string;
