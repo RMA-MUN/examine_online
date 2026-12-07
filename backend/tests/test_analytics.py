@@ -137,3 +137,27 @@ async def test_unassigned_teacher_forbidden_on_other_exam(client, db: AsyncSessi
     assert resp.status_code == 403
     resp2 = await client.get(f"/api/statistics/exam/{exam.id}/students", headers=_auth_header(outsider))
     assert resp2.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_unassigned_teacher_forbidden_on_exam_stats_and_export(
+    client, db: AsyncSession
+):
+    exam, teacher = await _seed_exam(db)
+    outsider = await _make_user(db, "teacher", "t_outsider_stats")
+    assigned_headers = _auth_header(teacher)
+    outsider_headers = _auth_header(outsider)
+
+    assert (
+        await client.get(f"/api/statistics/exam/{exam.id}", headers=assigned_headers)
+    ).status_code == 200
+    assert (
+        await client.get(f"/api/statistics/export/{exam.id}", headers=assigned_headers)
+    ).status_code == 200
+
+    assert (
+        await client.get(f"/api/statistics/exam/{exam.id}", headers=outsider_headers)
+    ).status_code == 403
+    assert (
+        await client.get(f"/api/statistics/export/{exam.id}", headers=outsider_headers)
+    ).status_code == 403

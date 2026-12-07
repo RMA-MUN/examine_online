@@ -132,6 +132,7 @@ async def get_exam_stats(
     current_user: User = Depends(require_role(["teacher", "admin"]))
 ):
     """获取指定考试的统计分析数据（如平均分、分数分布等），仅教师/管理员可调用。"""
+    await _ensure_teacher_can_manage_exam(db, current_user, exam_id)
     stats = await get_exam_statistics(db, exam_id)
     if not stats:
         return success_response(data={"message": "暂无数据"})
@@ -144,6 +145,7 @@ async def export_scores(
     current_user: User = Depends(require_role(["teacher", "admin"]))
 ):
     """导出指定考试的成绩数据，仅教师/管理员可调用。"""
+    await _ensure_teacher_can_manage_exam(db, current_user, exam_id)
     data = await export_exam_scores(db, exam_id)
     return success_response(data=data)
 
