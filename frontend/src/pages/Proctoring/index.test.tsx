@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
 import { MemoryRouter } from 'react-router-dom';
 import Proctoring from './index';
 import axios from '../../api/axios';
 import { getExams } from '../../api/exams';
+import { getExamRecords } from '../../api/grading';
 
 vi.mock('../../api/exams', () => ({
   getExams: vi.fn().mockResolvedValue({ data: { items: [] } }),
@@ -52,7 +53,7 @@ const recordItems = [
     student_id: 12,
     score: 0,
     status: 'submitted',
-    switch_count: 0,
+    switch_count: 1,
     start_time: '2026-01-01T00:00:00',
     submit_time: '2026-01-01T01:00:00',
     created_at: '2026-01-01T00:00:00',
@@ -93,9 +94,8 @@ it('空事件流渲染 EmptyState 而非演示占位', async () => {
   unmount();
 });
 
-it('风险由切屏事件数推导 + KPI 映射真实记录', async () => {
+it('风险由切屏次数推导 + KPI 映射真实记录', async () => {
   vi.mocked(getExams).mockResolvedValueOnce({ data: { items: [examItem] } } as never);
-  const { getExamRecords } = await import('../../api/grading');
   vi.mocked(getExamRecords).mockResolvedValueOnce({
     data: { items: recordItems, total: 2, page: 1, page_size: 100 },
   } as never);
@@ -130,10 +130,11 @@ it('风险由切屏事件数推导 + KPI 映射真实记录', async () => {
   expect(screen.getByText('记录 #101 · 事件 3 · 作答中')).toBeInTheDocument();
   // 风险推导：≥3 高风险，1–2 中风险（多处同名词：墙体 pill / KPI / 筛选段）
   expect(screen.getByText('高风险 · 3 次')).toBeInTheDocument();
+  expect(screen.getByText('中风险 · 1 次')).toBeInTheDocument();
   expect(screen.getAllByText('中风险').length).toBeGreaterThan(0);
   // 推导口径文案
-  expect(screen.getByText(/风险由切屏事件数推导/)).toBeInTheDocument();
-  expect(screen.getByText(/暂无视频流，列表为事件聚合/)).toBeInTheDocument();
+  expect(screen.getByText(/风险由切屏次数推导/)).toBeInTheDocument();
+  expect(screen.getByText(/暂无视频流，列表为事件与记录聚合/)).toBeInTheDocument();
   // KPI：记录数 / 事件数 / 已交卷数均来自真实接口（banner 文本跨元素，用 textContent 断言）
   await waitFor(() => {
     expect(document.querySelector('.banner-warn')).not.toBeNull();
@@ -225,4 +226,172 @@ it('F4 全处置返null不PATCH（删recordEvents[0]回退）', async () => {
   unmount();
   mockGet.mockReset();
   mockGet.mockResolvedValue({ data: { items: [] } } as never);
+});
+
+it('风险严格由 record.switch_count 推导且抽屉文案同步', async () => {
+  vi.mocked(getExams).mockResolvedValueOnce({ data: { items: [examItem] } } as never);
+  vi.mocked(getExamRecords).mockResolvedValueOnce({
+    data: {
+      items: [
+        recordItems[0],
+        { ...recordItems[1], switch_count: 0 },
+      ],
+      total: 2,
+      page: 1,
+      page_size: 100,
+    },
+  } as never);
+  const mockGet = vi.mocked(axios.get);
+  mockGet.mockImplementation(async (url: string) => {
+    if (typeof url === 'string' && url.startsWith('/api/records/')) {
+      return { data: [] } as never;
+    }
+    if (url === '/api/exams/7/events') {
+      return {
+        data: {
+          // 101 无事件但 switch_count=3 → 高风险；102 有切屏事件但 switch_count=0 → 正常
+          items: [mkEvent(1, 102, 'switch')],
+          total: 1,
+          page: 1,
+          page_size: 100,
+        },
+      } as never;
+    }
+    return { data: { items: [] } } as never;
+  });
+  const { unmount } = renderProctoring();
+  try {
+    expect(await screen.findByText('王磊')).toBeInTheDocument();
+    expect(screen.getByText('高风险 · 3 次')).toBeInTheDocument();
+    expect(screen.queryByText(/中风险 ·/)).not.toBeInTheDocument();
+    const tileBtn = screen.getByText('王磊').closest('button');
+    fireEvent.click(tileBtn!);
+    expect(await screen.findByText(/风险等级 高风险（由切屏次数推导）/)).toBeInTheDocument();
+  } finally {
+    unmount();
+    mockGet.mockReset();
+    mockGet.mockResolvedValue({ data: { items: [] } } as never);
+  }
+});
+
+it('每 8 秒轮询一次考试记录', async () => {
+  vi.mocked(getExams).mockClear();
+  vi.mocked(getExamRecords).mockClear();
+  let resolveExams!: (value: unknown) => void;
+  vi.mocked(getExams).mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveExams = resolve;
+    }) as never,
+  );
+  const { unmount } = renderProctoring();
+  await waitFor(() => expect(getExams).toHaveBeenCalledTimes(1));
+  vi.useFakeTimers();
+  try {
+    await act(async () => {
+      resolveExams({ data: { items: [examItem] } });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(getExamRecords).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8000);
+    });
+    expect(getExamRecords).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+    unmount();
+  }
+});
+
+it('强制交卷成功后刷新记录与事件', async () => {
+  vi.mocked(getExamRecords).mockClear();
+  vi.mocked(getExams).mockResolvedValueOnce({ data: { items: [examItem] } } as never);
+  vi.mocked(getExamRecords).mockResolvedValue({
+    data: { items: [recordItems[0]], total: 1, page: 1, page_size: 100 },
+  } as never);
+  const mockGet = vi.mocked(axios.get);
+  const mockPost = vi.mocked(axios.post);
+  mockPost.mockResolvedValueOnce({ data: {} } as never);
+  mockGet.mockImplementation(async (url: string) => {
+    if (typeof url === 'string' && url.startsWith('/api/records/')) {
+      return { data: [] } as never;
+    }
+    return { data: { items: [], total: 0 } } as never;
+  });
+  const { unmount } = renderProctoring();
+  try {
+    const tileName = await screen.findByText('王磊');
+    fireEvent.click(tileName.closest('button')!);
+    await screen.findByRole('button', { name: '强制交卷' });
+    await waitFor(() => expect(mockGet).toHaveBeenCalledWith('/api/exams/7/events', expect.anything()));
+    vi.mocked(getExamRecords).mockClear();
+    mockGet.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: '强制交卷' }));
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/api/records/101/force-submit'));
+    await waitFor(() => expect(getExamRecords).toHaveBeenCalledWith(7, { page: 1, page_size: 100 }));
+    await waitFor(() => expect(mockGet).toHaveBeenCalledWith('/api/exams/7/events', expect.anything()));
+  } finally {
+    unmount();
+    vi.mocked(getExamRecords).mockReset();
+    vi.mocked(getExamRecords).mockResolvedValue({ data: { items: [], total: 0 } } as never);
+    mockGet.mockReset();
+    mockGet.mockResolvedValue({ data: { items: [] } } as never);
+  }
+});
+
+it('结束考试成功后刷新考试记录', async () => {
+  vi.mocked(getExamRecords).mockClear();
+  vi.mocked(getExams).mockResolvedValueOnce({ data: { items: [examItem] } } as never);
+  const mockPut = vi.mocked(axios.put);
+  mockPut.mockResolvedValueOnce({ data: {} } as never);
+  const { unmount } = renderProctoring();
+  try {
+    await waitFor(() => expect(getExamRecords).toHaveBeenCalledTimes(1));
+    vi.mocked(getExamRecords).mockClear();
+    fireEvent.click(screen.getByRole('button', { name: '结束本场考试' }));
+    await waitFor(() => expect(mockPut).toHaveBeenCalledWith('/api/exams/7/close'));
+    await waitFor(() => expect(getExamRecords).toHaveBeenCalledWith(7, { page: 1, page_size: 100 }));
+  } finally {
+    unmount();
+  }
+});
+
+it('处置事件成功后立即刷新记录与事件', async () => {
+  vi.mocked(getExamRecords).mockClear();
+  vi.mocked(getExams).mockResolvedValueOnce({ data: { items: [examItem] } } as never);
+  vi.mocked(getExamRecords).mockResolvedValue({
+    data: { items: [recordItems[0]], total: 1, page: 1, page_size: 100 },
+  } as never);
+  const mockGet = vi.mocked(axios.get);
+  const mockPatch = vi.mocked(axios.patch);
+  mockPatch.mockResolvedValueOnce({ data: {} } as never);
+  mockGet.mockImplementation(async (url: string) => {
+    if (typeof url === 'string' && url.startsWith('/api/records/')) {
+      return { data: [mkEvent(1, 101, 'switch', null)] } as never;
+    }
+    if (url === '/api/exams/7/events') {
+      return { data: { items: [mkEvent(1, 101, 'switch', null)], total: 1, page: 1, page_size: 100 } } as never;
+    }
+    return { data: { items: [] } } as never;
+  });
+  const { unmount } = renderProctoring();
+  try {
+    const tileName = await screen.findByText('王磊');
+    fireEvent.click(tileName.closest('button')!);
+    await screen.findByRole('button', { name: '发送警告' });
+    await waitFor(() => expect(mockGet).toHaveBeenCalledWith(expect.stringContaining('/api/records/')));
+    await waitFor(() => expect(mockGet).toHaveBeenCalledWith('/api/exams/7/events', expect.anything()));
+    vi.mocked(getExamRecords).mockClear();
+    mockGet.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: '发送警告' }));
+    await waitFor(() => expect(mockPatch).toHaveBeenCalledWith('/api/exams/7/events/1/handle', { action: 'warn' }));
+    await waitFor(() => expect(mockGet).toHaveBeenCalledWith('/api/exams/7/events', expect.anything()));
+    await waitFor(() => expect(getExamRecords).toHaveBeenCalledWith(7, { page: 1, page_size: 100 }));
+  } finally {
+    unmount();
+    vi.mocked(getExamRecords).mockReset();
+    vi.mocked(getExamRecords).mockResolvedValue({ data: { items: [], total: 0 } } as never);
+    mockGet.mockReset();
+    mockGet.mockResolvedValue({ data: { items: [] } } as never);
+  }
 });

@@ -29,9 +29,13 @@ vi.mock('../../components/EChart', () => ({
   ),
 }));
 
+const { mockNavigate } = vi.hoisted(() => ({
+  mockNavigate: vi.fn(),
+}));
+
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
-  return { ...actual, useNavigate: () => vi.fn() };
+  return { ...actual, useNavigate: () => mockNavigate };
 });
 
 const mockGetDashboard = getDashboard as Mock;
@@ -262,5 +266,24 @@ describe('Dashboard', () => {
     expect(await screen.findByText('暂无进行中的考试')).toBeInTheDocument();
     expect(screen.getByText('暂无阅卷进度')).toBeInTheDocument();
     expect(screen.getByText('暂无动态')).toBeInTheDocument();
+  });
+
+  it('学生点击或键盘触发最近成绩项时跳转到我的成绩详情', async () => {
+    renderDashboard(studentData);
+
+    const recordItem = (await screen.findByText('期末考试')).closest('.dashboard-list-item') as HTMLElement;
+    expect(recordItem).toHaveAttribute('role', 'button');
+    expect(recordItem).toHaveAttribute('tabindex', '0');
+
+    fireEvent.click(recordItem);
+    expect(mockNavigate).toHaveBeenCalledWith('/my-records', { state: { recordId: 1 } });
+
+    mockNavigate.mockClear();
+    fireEvent.keyDown(recordItem, { key: 'Enter' });
+    expect(mockNavigate).toHaveBeenCalledWith('/my-records', { state: { recordId: 1 } });
+
+    mockNavigate.mockClear();
+    fireEvent.keyDown(recordItem, { key: ' ' });
+    expect(mockNavigate).toHaveBeenCalledWith('/my-records', { state: { recordId: 1 } });
   });
 });

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { App, Button, Modal } from 'antd';
-import { useNavigate, useParams, useLocation } from 'react-router-dom';
-import { getExam, getPaper, saveAnswers, submitExam, recordSwitch, getSwitchStatus, reportEvent, getAnnouncements } from '../../../api/exams';
+import { useNavigate, useParams } from 'react-router-dom';
+import { getExam, getPaper, saveAnswers, submitExam, autoSubmitExam, recordSwitch, getSwitchStatus, reportEvent, getAnnouncements } from '../../../api/exams';
 import QuestionRenderer from '../../../components/QuestionRenderer';
 import EmptyState from '../../../components/EmptyState';
 import useAuthStore from '../../../store/auth';
@@ -39,7 +39,6 @@ const ExamTaking = () => {
   const { message } = App.useApp();
   const { examId } = useParams();
   const navigate = useNavigate();
-  const location = useLocation();
   const user = useAuthStore((state) => state.user);
   const [paper, setPaper] = useState<Paper | null>(null);
   const [exam, setExam] = useState<Exam | null>(null);
@@ -57,10 +56,40 @@ const ExamTaking = () => {
   // 已见 id 用 ref 去重（updater 保持纯函数，避免 StrictMode 双调重复弹公告）
   const [notice, setNotice] = useState<{ id: number; message: string } | null>(null);
   const seenNoticeIds = useRef<Set<number>>(new Set());
-  const [timeLeft, setTimeLeft] = useState(() => {
-    const duration = (location.state as { duration?: number } | null)?.duration;
-    return duration ? duration * 60 : 0;
-  });
+  const [timeLeft, setTimeLeft] = useState(0);
+  const autoSubmittedRef = useRef(false);
+  const endedNotified = useRef(false);
+
+  // 自动保存 / 60s 校准发现记录已不在进行中（强交 / 超时 / 已交卷）时提示并离场；
+  // 若已由自动交卷或切屏强交触发弹窗，不再重复弹结束确认框
+  const handleExamEnded = useCallback(() => {
+    if (autoSubmittedRef.current || endedNotified.current) return;
+    endedNotified.current = true;
+    Modal.confirm({
+      title: '考试已结束',
+      content: '本次作答已被结束（可能被监考老师收取或考试时间已到），即将返回考试记录。',
+      okText: '知道了',
+      cancelButtonProps: { style: { display: 'none' } },
+      keyboard: false,
+      maskClosable: false,
+      onOk: () => navigate('/my-records'),
+    });
+  }, [navigate]);
+
+  const handleAutoSubmit = useCallback(async () => {
+    if (autoSubmittedRef.current || endedNotified.current) return;
+    autoSubmittedRef.current = true;
+    try {
+      const res = await autoSubmitExam(Number(examId));
+      if (res.code !== 200) {
+        throw new Error(res.message || '自动交卷失败');
+      }
+      navigate('/my-records');
+    } catch {
+      autoSubmittedRef.current = false;
+      message.error('自动交卷失败，将自动重试');
+    }
+  }, [examId, navigate, message]);
 
   // 切屏计数 hydration：挂载时以后端 switch-status 为准，失败回退 0；上报路径不变
   useEffect(() => {
@@ -78,21 +107,33 @@ const ExamTaking = () => {
     };
   }, [examId]);
 
-  // 切屏检测(原逻辑)：recordSwitch 已同时完成计数与事件明细写入，避免重复上报导致双倍计数
+  // 切屏检测：recordSwitch 完成计数与事件明细写入，达上限时后端返回 submitted=true
   useEffect(() => {
     const handleVisibilityChange = async () => {
-      if (document.hidden) {
-        setSwitchCount((c) => c + 1);
-        try {
-          await recordSwitch(Number(examId));
-        } catch {
-          /* 后端不可用时忽略，仅展示用 */
+      if (!document.hidden) return;
+      setSwitchCount((c) => c + 1);
+      try {
+        const res = await recordSwitch(Number(examId));
+        const data = (res as { data?: { submitted?: boolean } | null } | undefined)?.data;
+        if (data?.submitted) {
+          if (!autoSubmittedRef.current && !endedNotified.current) {
+            autoSubmittedRef.current = true;
+            Modal.info({
+              title: '已自动交卷',
+              content: '切屏次数达到本场考试上限，系统已自动交卷。',
+              keyboard: false,
+              maskClosable: false,
+              onOk: () => navigate('/my-records'),
+            });
+          }
         }
+      } catch {
+        /* 后端不可用时忽略，仅展示用 */
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [examId]);
+  }, [examId, navigate]);
 
   // 网络状态仅用于顶栏展示，不影响作答流程
   useEffect(() => {
@@ -192,37 +233,41 @@ const ExamTaking = () => {
     });
   }, [examId, answers, navigate, message, paper, marked]);
 
-  // 倒计时(原逻辑)
+  // 服务端权威倒计时：稳定 1s 递减（不依赖 timeLeft 重建定时器），到 0 自动交卷并每 5s 重试
+  const hasPaper = paper !== null;
   useEffect(() => {
-    if (timeLeft <= 0) return;
+    if (!hasPaper) return;
     const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          handleSubmit();
-          return 0;
-        }
-        return prev - 1;
-      });
+      setTimeLeft((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => clearInterval(timer);
-  }, [timeLeft, handleSubmit]);
+  }, [hasPaper]);
 
-  // 自动保存（30s）：带上标记题目；响应非 200 说明记录已不在进行中
-  // （被监考强制交卷 / 超时 / 已交卷），学生的正确动作一致——结束作答离开
-  const endedNotified = useRef(false);
-  const handleExamEnded = useCallback(() => {
-    if (endedNotified.current) return;
-    endedNotified.current = true;
-    Modal.confirm({
-      title: '考试已结束',
-      content: '本次作答已被结束（可能被监考老师收取或考试时间已到），即将返回考试记录。',
-      okText: '知道了',
-      cancelButtonProps: { style: { display: 'none' } },
-      keyboard: false,
-      maskClosable: false,
-      onOk: () => navigate('/my-records'),
-    });
-  }, [navigate]);
+  useEffect(() => {
+    if (!hasPaper || timeLeft > 0) return;
+    void handleAutoSubmit();
+    const retry = setInterval(() => void handleAutoSubmit(), 5000);
+    return () => clearInterval(retry);
+  }, [hasPaper, timeLeft, handleAutoSubmit]);
+
+  // 每 60s 向服务端校准剩余时间，避免客户端定时器长期漂移并感知强交/结束
+  useEffect(() => {
+    if (!hasPaper) return;
+    const timer = setInterval(async () => {
+      if (autoSubmittedRef.current) return;
+      try {
+        const res = await getPaper(Number(examId));
+        if (res.code !== 200 || !res.data) {
+          handleExamEnded();
+          return;
+        }
+        setTimeLeft(res.data.remaining_seconds);
+      } catch {
+        /* 网络异常跳过本轮 */
+      }
+    }, 60000);
+    return () => clearInterval(timer);
+  }, [hasPaper, examId, handleExamEnded]);
 
   useEffect(() => {
     const timer = setInterval(async () => {
@@ -248,6 +293,7 @@ const ExamTaking = () => {
           setLoadError(res.message || '获取试卷失败');
           return;
         }
+        setTimeLeft(res.data.remaining_seconds);
         setPaper(res.data);
         setAnswers(res.data.saved_answers || {});
         setMarked(res.data.marked_question_ids || []);

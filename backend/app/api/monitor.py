@@ -12,7 +12,7 @@ from app.models.exam import Exam
 from app.models.exam_record import ExamRecord
 from app.models.monitor_event import MonitorEvent
 from app.models.user import User
-from app.services.anti_cheat_service import incr_switch_count
+from app.services.anti_cheat_service import register_switch
 from app.services.teacher_subject_service import can_teacher_manage_exam
 from app.utils.deps import require_role
 from app.utils.response import paginated_response, success_response
@@ -79,6 +79,26 @@ async def create_exam_event(
     record = result.scalar_one_or_none()
     if not record:
         raise HTTPException(status_code=404, detail="记录不存在")
+    if payload.event_type == "switch":
+        exam = await db.get(Exam, exam_id)
+        if not exam:
+            raise HTTPException(status_code=404, detail="考试不存在")
+        if record.status == "ongoing":
+            data, event = await register_switch(
+                db, exam, record, current_user.id, event_detail=payload.detail, add_event=True
+            )
+            return {
+                "code": 201,
+                "message": "success",
+                "data": {**_event_to_dict(event), **data},
+            }
+        # 已交卷/定稿记录不再累加计数或触发交卷，但仍保留本次上报的事件留痕
+        extra_data, _ = await register_switch(
+            db, exam, record, current_user.id, event_detail=payload.detail, add_event=False
+        )
+    else:
+        extra_data = {}
+
     event = MonitorEvent(
         exam_id=exam_id,
         record_id=record.id,
@@ -87,13 +107,9 @@ async def create_exam_event(
         detail=payload.detail,
     )
     db.add(event)
-    # 切屏事件经唯一计数源累加（与 record_switch 共用 Redis INCR），消除双写丢增量
-    if payload.event_type == "switch":
-        exam = await db.get(Exam, exam_id)
-        record.switch_count = await incr_switch_count(exam_id, current_user.id, exam.duration)
     await db.commit()
     await db.refresh(event)
-    return {"code": 201, "message": "success", "data": _event_to_dict(event)}
+    return {"code": 201, "message": "success", "data": {**_event_to_dict(event), **extra_data}}
 
 
 @router.get("/api/exams/{exam_id}/events")

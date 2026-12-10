@@ -624,7 +624,19 @@ const Dashboard = () => {
             ) : (
               <div className="dashboard-list">
                 {data.recent_records.map((r) => (
-                  <div key={r.id} className="dashboard-list-item">
+                  <div
+                    key={r.id}
+                    className="dashboard-list-item"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => navigate('/my-records', { state: { recordId: r.id } })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        navigate('/my-records', { state: { recordId: r.id } });
+                      }
+                    }}
+                  >
                     <div>
                       <p className="dashboard-list-title">{r.exam_title}</p>
                       <p className="dashboard-list-meta">

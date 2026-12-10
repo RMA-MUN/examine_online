@@ -85,6 +85,11 @@ const ResultDrawer = ({ record, open, onClose }: ResultDrawerProps) => {
                   {a.is_correct === true && <Tag color="success" style={{ marginLeft: 8 }}>正确</Tag>}
                   {a.is_correct === false && <Tag color="error" style={{ marginLeft: 8 }}>错误</Tag>}
                 </p>
+                {a.teacher_comment && (
+                  <p style={{ marginBottom: 0 }}>
+                    <strong>教师评语：</strong>{a.teacher_comment}
+                  </p>
+                )}
                 {shouldShowAiGrading(a) && (
                   <Collapse
                     size="small"

@@ -502,14 +502,11 @@ INSERT IGNORE INTO system_params (`key`, `value`) VALUES
     ('default.duration', '120'),
     ('default.pass_score', '60'),
     ('default.save_interval', '15'),
-    ('default.grace_seconds', '60'),
     ('default.max_switch', '3'),
     ('switch.show_objective_score', 'true'),
     ('switch.show_answer', 'false'),
     ('switch.auto_objective', 'true'),
-    ('switch.ai_assist', 'true'),
-    ('switch.double_review_audit', 'true'),
-    ('switch.allow_appeal', 'true');
+    ('switch.ai_assist', 'true');
 
 -- 3.21 answers.teacher_comment 列
 SET @sql = IF(

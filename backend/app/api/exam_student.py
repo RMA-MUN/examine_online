@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Body
 from typing import Optional
 from datetime import datetime
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.models.exam_record import ExamRecord
@@ -82,6 +83,39 @@ async def submit_exam_action(
     if error:
         return error_response(message=error)
     return success_response(data={"score": record.score})
+
+@router.post("/api/exams/{exam_id}/auto-submit")
+async def auto_submit_action(
+    exam_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(["student"]))
+):
+    """到点自动交卷：只合并 Redis 自动保存，不接受请求体答案；已交卷/已评分幂等返回当前状态。"""
+    result = await db.execute(
+        select(ExamRecord).where(
+            ExamRecord.student_id == current_user.id,
+            ExamRecord.exam_id == exam_id,
+        )
+    )
+    existing = result.scalar_one_or_none()
+    if existing is None:
+        raise HTTPException(status_code=404, detail="记录不存在")
+    if existing.status in ("submitted", "graded"):
+        return success_response(data={
+            "record_id": existing.id,
+            "exam_id": existing.exam_id,
+            "status": existing.status,
+            "score": existing.score,
+        })
+    record, error = await submit_exam(db, exam_id, current_user.id, None, force=True)
+    if error:
+        return error_response(message=error)
+    return success_response(data={
+        "record_id": record.id,
+        "exam_id": record.exam_id,
+        "status": record.status,
+        "score": record.score,
+    })
 
 @router.post("/api/records/{record_id}/force-submit")
 async def force_submit_action(

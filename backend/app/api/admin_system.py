@@ -8,7 +8,7 @@ from app.models.user import User
 from app.services.audit_service import list_logs
 from app.services.system_param_service import get_all_params, upsert_params, DEFAULT_PARAMS
 from app.services.audit_service import log_action
-from app.utils.deps import require_role
+from app.utils.deps import get_current_user, require_role
 from app.utils.response import success_response, paginated_response
 
 router = APIRouter(tags=["系统管理"])
@@ -27,6 +27,15 @@ async def list_audit_logs(
     """分页查询审计日志，按时间倒序，仅管理员可调用。"""
     items, total = await list_logs(db, page, page_size, type, since, until)
     return paginated_response(items, total, page, page_size)
+
+
+@router.get("/api/params/effective")
+async def read_effective_params(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    """读取所有登录用户可见的有效参数（8 个白名单 key）。"""
+    return success_response(data=await get_all_params(db))
 
 
 @router.get("/api/admin/params")

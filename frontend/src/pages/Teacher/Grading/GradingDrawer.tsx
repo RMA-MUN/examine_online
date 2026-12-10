@@ -31,6 +31,7 @@ const GradingDrawer = ({ record, open, onClose, onChanged }: GradingDrawerProps)
   const [correctness, setCorrectness] = useState<Record<number, boolean>>({});
   const [savingId, setSavingId] = useState<number | null>(null);
   const [overrideReasons, setOverrideReasons] = useState<Record<number, string>>({});
+  const [comments, setComments] = useState<Record<number, string>>({});
 
   useEffect(() => {
     if (!open || !record) return;
@@ -42,12 +43,15 @@ const GradingDrawer = ({ record, open, onClose, onChanged }: GradingDrawerProps)
         setAnswers(list);
         const s: Record<number, number> = {};
         const c: Record<number, boolean> = {};
+        const cm: Record<number, string> = {};
         list.forEach((a) => {
           s[a.id] = a.score ?? 0;
           c[a.id] = a.is_correct === true;
+          cm[a.id] = a.teacher_comment ?? '';
         });
         setScores(s);
         setCorrectness(c);
+        setComments(cm);
       } catch (error) {
         message.error('获取答题详情失败');
       } finally {
@@ -72,6 +76,8 @@ const GradingDrawer = ({ record, open, onClose, onChanged }: GradingDrawerProps)
         payload.override_reason = reason;
       }
       if (isObjective) payload.is_correct = correctness[answer.id];
+      const comment = comments[answer.id];
+      if (comment !== undefined) payload.teacher_comment = comment;
       await gradeAnswer(answer.id, payload);
       message.success('已保存');
       onChanged?.();
@@ -264,6 +270,14 @@ const GradingDrawer = ({ record, open, onClose, onChanged }: GradingDrawerProps)
                     保存
                   </Button>
                 </Space>
+                <Input.TextArea
+                  aria-label={`评语-${a.id}`}
+                  value={comments[a.id] ?? ''}
+                  onChange={(e) => setComments((prev) => ({ ...prev, [a.id]: e.target.value }))}
+                  placeholder="评语（学生可见）"
+                  rows={2}
+                  style={{ marginTop: 8 }}
+                />
                 {(a.question?.type === 'essay' || a.question?.type === 'blank') && a.ai_grading?.ai_score != null && scores[a.id] !== a.ai_grading.ai_score && (
                   <Input.TextArea
                     aria-label="修改原因"

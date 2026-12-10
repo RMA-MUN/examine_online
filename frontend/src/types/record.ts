@@ -27,4 +27,8 @@ export interface Paper {
   saved_answers?: Record<string, AnswerValue>;
   /** 考生已标记的题目 ID（作答过程数据，随保存持久化） */
   marked_question_ids?: number[];
+  server_time: string;
+  record_start_time: string;
+  duration_minutes: number;
+  remaining_seconds: number;
 }

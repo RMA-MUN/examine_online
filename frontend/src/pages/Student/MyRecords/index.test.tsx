@@ -2,6 +2,7 @@ import type { Mock, MockedFunction } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { App } from 'antd';
+import { MemoryRouter } from 'react-router-dom';
 import MyRecords from './index';
 import * as examsApi from '../../../api/exams';
 import * as gradingApi from '../../../api/grading';
@@ -30,6 +31,7 @@ const answers: Answer[] = [
     question_id: 1,
     student_answer: '要点A',
     score: 7,
+    teacher_comment: '继续加油',
     created_at: '2026-08-05 09:00:00',
     question: { type: 'essay', content: '简述', score: 10, answer: '要点B' },
     ai_grading: {
@@ -80,9 +82,11 @@ test('判错的填空题在结果详情中展示 AI 评分依据', async () => {
     data: [wrongBlankAnswer],
   } as never);
   render(
-    <App>
-      <MyRecords />
-    </App>
+    <MemoryRouter>
+      <App>
+        <MyRecords />
+      </App>
+    </MemoryRouter>
   );
   await screen.findByText('期中考试');
   fireEvent.click(screen.getByRole('button', { name: /查看详情/ }));
@@ -97,9 +101,11 @@ test('判错的填空题在结果详情中展示 AI 评分依据', async () => {
 
 test('我的记录展示完成状态并可查看结果详情', async () => {
   render(
-    <App>
-      <MyRecords />
-    </App>
+    <MemoryRouter>
+      <App>
+        <MyRecords />
+      </App>
+    </MemoryRouter>
   );
   await screen.findByText('期中考试');
   const detailBtn = screen.getByRole('button', { name: /查看详情/ });
@@ -108,6 +114,8 @@ test('我的记录展示完成状态并可查看结果详情', async () => {
     expect(screen.getByText('简述')).toBeInTheDocument();
   });
   expect(screen.getByText('要点A')).toBeInTheDocument();
+  expect(await screen.findByText(/教师评语/)).toBeInTheDocument();
+  expect(screen.getByText(/继续加油/)).toBeInTheDocument();
   fireEvent.click(screen.getByText(/AI 评分依据/));
   await waitFor(() => {
     expect(screen.getByText(/答案完整/)).toBeInTheDocument();
@@ -147,9 +155,11 @@ test('切换考试记录时详情抽屉的滚动位置被重置', async () => {
     .mockResolvedValueOnce({ code: 200, message: 'success', data: secondAnswers } as never);
 
   render(
-    <App>
-      <MyRecords />
-    </App>
+    <MemoryRouter>
+      <App>
+        <MyRecords />
+      </App>
+    </MemoryRouter>
   );
   await screen.findByText('期中考试');
   const detailButtons = screen.getAllByRole('button', { name: /查看详情/ });
@@ -174,4 +184,44 @@ test('切换考试记录时详情抽屉的滚动位置被重置', async () => {
     },
     { timeout: 3000 }
   );
+});
+
+test('通过路由 state.recordId 自动打开结果抽屉并在关闭后保持关闭', async () => {
+  render(
+    <MemoryRouter initialEntries={[{ pathname: '/my-records', state: { recordId: 1 } }]}>
+      <App>
+        <MyRecords />
+      </App>
+    </MemoryRouter>
+  );
+  expect(await screen.findByText('简述')).toBeInTheDocument();
+
+  fireEvent.click(document.querySelector('.ant-drawer-close') as HTMLElement);
+  await waitFor(
+    () => {
+      expect(document.querySelector('.ant-drawer-body')).not.toBeInTheDocument();
+    },
+    { timeout: 3000 }
+  );
+  expect(document.querySelector('.ant-drawer-body')).not.toBeInTheDocument();
+});
+
+test('路由 state.recordId 指向进行中记录时不自动打开结果抽屉', async () => {
+  (examsApi.getMyRecords as Mock).mockResolvedValueOnce({
+    code: 200,
+    message: 'success',
+    data: [{ ...records[0], id: 9, status: 'ongoing' }],
+  } as never);
+  (gradingApi.getMyRecordAnswers as Mock).mockClear();
+
+  render(
+    <MemoryRouter initialEntries={[{ pathname: '/my-records', state: { recordId: 9 } }]}>
+      <App>
+        <MyRecords />
+      </App>
+    </MemoryRouter>
+  );
+  await screen.findByText('期中考试');
+  expect(document.querySelector('.ant-drawer-body')).not.toBeInTheDocument();
+  expect(gradingApi.getMyRecordAnswers).not.toHaveBeenCalled();
 });

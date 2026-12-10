@@ -42,6 +42,16 @@ def _is_within_duration(exam: Exam, record: ExamRecord) -> bool:
     deadline = record.start_time + timedelta(minutes=exam.duration)
     return datetime.now() <= deadline
 
+def get_exam_time_state(exam: Exam, record: ExamRecord, now: datetime | None = None) -> dict:
+    """计算考试截止时间与剩余秒数；剩余时间永不为负。"""
+    current = now or datetime.now()
+    deadline = record.start_time + timedelta(minutes=exam.duration)
+    remaining = max(0, int((deadline - current).total_seconds()))
+    return {
+        "deadline": deadline,
+        "remaining_seconds": remaining,
+    }
+
 async def _claim_submit(db: AsyncSession, record_id: int) -> bool:
     """原子抢占交卷权：仅当记录仍为 ongoing 时置为 submitted。
 
@@ -187,6 +197,18 @@ async def get_paper(db: AsyncSession, exam_id: int, student_id: int):
 
     paper_data = json.loads(cached)
     record_id = paper_data["record_id"]
+
+    # 缓存命中路径也必须校验记录与考试有效性（防止交卷/强交后缓存未失效仍返回试卷）
+    record = await db.get(ExamRecord, record_id)
+    exam = await db.get(Exam, exam_id)
+    if (
+        not record
+        or record.student_id != student_id
+        or record.exam_id != exam_id
+        or record.status != "ongoing"
+        or not exam
+    ):
+        return None, "考试未开始或已结束"
     
     # 获取题目详情
     question_ids = [q["id"] for q in paper_data["questions"]]
@@ -238,15 +260,20 @@ async def get_paper(db: AsyncSession, exam_id: int, student_id: int):
         if q.type == "multiple" and isinstance(saved_answers.get(q_id), str):
             saved_answers[q_id] = list(saved_answers[q_id]) if saved_answers[q_id] else []
 
-    # 考试记录（缓存命中路径未查过记录）——回传标记题目供作答页恢复
-    record = await db.get(ExamRecord, record_id)
-    marked = list(record.marked_question_ids) if record and record.marked_question_ids else []
+    # 回传标记题目供作答页恢复，并返回服务端权威时间与剩余秒数
+    marked = list(record.marked_question_ids) if record.marked_question_ids else []
+    server_now = datetime.now()
+    time_state = get_exam_time_state(exam, record, now=server_now)
 
     return {
         "record_id": record_id,
         "questions": ordered_questions,
         "saved_answers": saved_answers,
-        "marked_question_ids": marked
+        "marked_question_ids": marked,
+        "server_time": server_now,
+        "record_start_time": record.start_time,
+        "duration_minutes": exam.duration,
+        "remaining_seconds": time_state["remaining_seconds"],
     }, None
 
 async def save_answers(db: AsyncSession, exam_id: int, student_id: int, answers: dict, marked: list = None):
@@ -288,9 +315,16 @@ async def save_answers(db: AsyncSession, exam_id: int, student_id: int, answers:
 
     return True, None
 
-async def submit_exam(db: AsyncSession, exam_id: int, student_id: int, submitted_answers: dict = None):
+async def submit_exam(
+    db: AsyncSession,
+    exam_id: int,
+    student_id: int,
+    submitted_answers: dict = None,
+    force: bool = False,
+):
     """交卷：持久化答案并对客观题自动批改，主观题送入 AI 评分队列。
 
+    :param force: 为 True 时跳过时长超时校验（仅用于到点自动交卷）
     :return: 元组 (考试记录或 None, 错误信息或 None)
     """
     # 获取考试记录
@@ -305,9 +339,11 @@ async def submit_exam(db: AsyncSession, exam_id: int, student_id: int, submitted
     if not record:
         return None, "考试未进行中"
 
-    # 后端强制考试时长：超过开始时间 + 时长后禁止交卷（倒计时仅前端不可信）
+    # 后端强制考试时长：超过开始时间 + 时长后禁止普通交卷（到点自动交卷通过 force=True 放行）
     exam = await db.get(Exam, exam_id)
-    if not exam or not _is_within_duration(exam, record):
+    if not exam:
+        return None, "考试不存在"
+    if not force and not _is_within_duration(exam, record):
         return None, "考试时间已到，无法交卷"
 
     # 原子抢占交卷权：并发双提交只有一个能成功，另一个在此被拒绝

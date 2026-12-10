@@ -100,6 +100,28 @@ test('答对的填空题不展示 AI 评分依据', async () => {
   expect(screen.queryByText(/AI 评分依据/)).toBeNull();
 });
 
+test('回显并保存教师评语', async () => {
+  (gradingApi.getRecordAnswers as Mock).mockResolvedValueOnce({
+    code: 200,
+    message: 'success',
+    data: [{ ...wrongBlank, score: 5, teacher_comment: '思路正确' }],
+  } as never);
+  const gradeSpy = vi
+    .spyOn(gradingApi, 'gradeAnswer')
+    .mockResolvedValue({ code: 200, message: 'success', data: {} } as never);
+  render(
+    <App>
+      <GradingDrawer record={record} open onClose={vi.fn()} />
+    </App>
+  );
+  const box = await screen.findByDisplayValue('思路正确');
+  fireEvent.change(box, { target: { value: '补充细节' } });
+  fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+  await waitFor(() =>
+    expect(gradeSpy).toHaveBeenCalledWith(2, expect.objectContaining({ teacher_comment: '补充细节' }))
+  );
+});
+
 test('客观题（单选题）不展示 AI 评分依据', async () => {
   const single: Answer = {
     ...wrongBlank,

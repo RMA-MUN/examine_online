@@ -35,7 +35,7 @@ const ExamList = () => {
         message.error(res.message || '开始考试失败');
         return;
       }
-      navigate(`/exams/${record.id}/take`, { state: { duration: record.duration } });
+      navigate(`/exams/${record.id}/take`);
     } catch (error) {
       message.error('开始考试失败');
     }
