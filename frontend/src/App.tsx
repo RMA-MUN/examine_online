@@ -148,7 +148,7 @@ function App() {
               <Route path="exams/:examId/edit" element={<ExamEdit />} />
               <Route path="exams/:examId/take" element={<ExamTaking />} />
               <Route path="my-records" element={<MyRecords />} />
-              <Route path="courses" element={<CourseManage />} />
+              <Route path="courses" element={<RequireRole roles={['teacher', 'admin']}><CourseManage /></RequireRole>} />
               <Route path="grading" element={<Grading />} />
               <Route path="proctoring" element={<RequireRole roles={['teacher', 'admin']}><Proctoring /></RequireRole>} />
               <Route path="question-bank" element={<RequireRole roles={['teacher', 'admin']}><QuestionBank /></RequireRole>} />

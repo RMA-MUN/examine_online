@@ -24,4 +24,10 @@ describe('navigation', () => {
     expect(studentKeys).toContain('my-records');
     expect(teacherKeys).not.toContain('my-records');
   });
+
+  it('教师与管理员能看到课程管理，学生不能', () => {
+    expect(filterByRole(NAV_ITEMS, 'teacher').map((i) => i.key)).toContain('courses');
+    expect(filterByRole(NAV_ITEMS, 'admin').map((i) => i.key)).toContain('courses');
+    expect(filterByRole(NAV_ITEMS, 'student').map((i) => i.key)).not.toContain('courses');
+  });
 });

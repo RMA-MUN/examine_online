@@ -93,9 +93,10 @@ export const importQuestionsJson = (examId: number, items: unknown[]) =>
 export const reportEvent = (examId: number, event_type: string, detail?: Record<string, unknown>) =>
   axios.post(`/api/exams/${examId}/events`, { event_type, detail: detail ?? null });
 
-export const importBankFile = (file: File) => {
+export const importBankFile = (file: File, courseId: number) => {
   const formData = new FormData();
   formData.append('file', file);
+  formData.append('course_id', String(courseId));
   return axios.post('/api/bank/questions/import-file', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });

@@ -2,7 +2,7 @@
 
 import os
 import logging
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File as FastAPIFile
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile, File as FastAPIFile
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +12,7 @@ from app.schemas.question import QuestionCreate, QuestionUpdate, QuestionRespons
 from app.services.question_service import get_questions, get_question, create_question, batch_create_questions, update_question, delete_question, list_bank_questions, copy_bank_questions_to_exam
 from app.services.question_import_service import parse_excel, parse_word, get_import_summary
 from app.services.teacher_subject_service import can_teacher_manage_exam, can_teacher_manage_subject, get_teacher_subjects
+from app.models.course import Course
 from app.models.exam import Exam
 from app.utils.deps import require_role
 from app.utils.response import success_response, paginated_response
@@ -263,11 +264,20 @@ async def create_questions_from_bank(
 
 @router.post("/api/bank/questions/import-file", status_code=201)
 async def import_bank_questions_from_file(
+    course_id: int = Form(...),
     file: UploadFile = FastAPIFile(...),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(["teacher", "admin"]))
 ):
     """通过上传 Excel/Word 文件批量导入题目到题库（exam_id=null,is_bank=true），复用考试导入解析；仅教师/管理员可调用。"""
+    course = await db.get(Course, course_id)
+    if course is None:
+        raise HTTPException(status_code=400, detail="学科不存在")
+    if current_user.role == "teacher" and not await can_teacher_manage_subject(
+        db, current_user.id, course_id
+    ):
+        raise HTTPException(status_code=403, detail="无权管理该学科题库")
+
     if not file.filename:
         raise HTTPException(status_code=400, detail="文件名不能为空")
 
@@ -326,6 +336,7 @@ async def import_bank_questions_from_file(
                 "score": q.score,
                 "sort_order": len(created_questions),
                 "analysis": q.analysis,
+                "course_id": course_id,
                 "is_bank": True,
                 "source_question_id": None,
             }
@@ -369,7 +380,23 @@ async def update_question_info(
             raise HTTPException(status_code=403, detail="无权管理该学科题库")
     else:
         await _ensure_teacher_can_manage_exam(db, current_user, question.exam_id)
-    question = await update_question(db, question_id, question_data.model_dump(exclude_unset=True))
+
+    update_payload = question_data.model_dump(exclude_unset=True)
+    if "course_id" in update_payload:
+        new_course_id = update_payload["course_id"]
+        if new_course_id is not None and await db.get(Course, new_course_id) is None:
+            raise HTTPException(status_code=400, detail="学科不存在")
+        if question.exam_id is None and current_user.role == "teacher":
+            if new_course_id is None:
+                raise HTTPException(status_code=403, detail="公开题仅管理员可改")
+            if not await can_teacher_manage_subject(db, current_user.id, new_course_id):
+                raise HTTPException(status_code=403, detail="无权管理该学科题库")
+
+    try:
+        question = await update_question(db, question_id, update_payload)
+    except ValueError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     if not question:
         raise HTTPException(status_code=404, detail="题目不存在")
     return success_response(data=QuestionResponse.model_validate(question).model_dump())

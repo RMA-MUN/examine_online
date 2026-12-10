@@ -142,25 +142,84 @@ async def batch_create_questions(db: AsyncSession, exam_id: int, questions_data:
         questions.append(question)
     return questions
 
+_CLEARABLE_FIELDS = frozenset({
+    "options", "answer", "analysis", "grading_rubric", "course_id", "tags", "difficulty",
+})
+_VALID_TYPES = frozenset({"single", "multiple", "judge", "blank", "essay"})
+_VALID_DIFFICULTIES = frozenset({"easy", "medium", "hard"})
+
+
+def validate_question_rubric(question: Question):
+    """按最终题目状态校验题型、难度与评分要点。"""
+    if question.type not in _VALID_TYPES:
+        raise ValueError("不支持的题型")
+    if question.difficulty is not None and question.difficulty not in _VALID_DIFFICULTIES:
+        raise ValueError("难度仅支持 easy/medium/hard")
+    rubric = question.grading_rubric
+    if rubric is None:
+        return
+    if question.type != "essay":
+        raise ValueError("评分要点仅简答题可配置")
+    ids = []
+    total = 0
+    for item in rubric:
+        cid = str(item.get("criterion_id") or "").strip()
+        text = str(item.get("criterion") or "").strip()
+        points = int(item.get("points", 0))
+        if not cid or not text:
+            raise ValueError("评分要点不能为空")
+        if points < 0:
+            raise ValueError("评分要点分值不能为负数")
+        ids.append(cid)
+        total += points
+    if len(ids) != len(set(ids)):
+        raise ValueError("评分要点 ID 不能重复")
+    if total != int(question.score or 0):
+        raise ValueError("评分要点总分必须等于题目分值")
+
+
 async def update_question(db: AsyncSession, question_id: int, question_data: dict):
-    """更新题目信息，值为 None 的字段不修改。
+    """更新题目；可空字段显式 None 表示清空，非空字段传 None 报错。
 
     :return: 更新后的题目对象；题目不存在时返回 None
     """
     question = await get_question(db, question_id)
     if not question:
         return None
-    
+
+    payload = dict(question_data)
     # 选项字段为列表时需先序列化为 JSON 再入库
-    if "options" in question_data:
-        options = question_data["options"]
-        if isinstance(options, list):
-            question_data["options"] = json.dumps(options, ensure_ascii=False)
-    
-    for key, value in question_data.items():
-        if value is not None:
-            setattr(question, key, value)
-    
+    if "options" in payload and isinstance(payload["options"], list):
+        payload["options"] = json.dumps(payload["options"], ensure_ascii=False)
+
+    if "grading_rubric" in payload and isinstance(payload["grading_rubric"], list):
+        payload["grading_rubric"] = [
+            item.model_dump() if hasattr(item, "model_dump") else item
+            for item in payload["grading_rubric"]
+        ]
+
+    for key, value in payload.items():
+        if value is None and key not in _CLEARABLE_FIELDS:
+            raise ValueError(f"{key} 不能为空")
+
+    candidate = Question(
+        type=payload.get("type", question.type),
+        content=payload.get("content", question.content),
+        options=payload.get("options", question.options),
+        answer=payload.get("answer", question.answer),
+        score=payload.get("score", question.score),
+        sort_order=payload.get("sort_order", question.sort_order),
+        analysis=payload.get("analysis", question.analysis),
+        grading_rubric=payload.get("grading_rubric", question.grading_rubric),
+        course_id=payload.get("course_id", question.course_id),
+        tags=payload.get("tags", question.tags),
+        difficulty=payload.get("difficulty", question.difficulty),
+    )
+    validate_question_rubric(candidate)
+
+    for key, value in payload.items():
+        setattr(question, key, value)
+
     await db.commit()
     await db.refresh(question)
     return question

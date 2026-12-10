@@ -22,7 +22,7 @@ export interface Question {
 export interface QuestionInput {
   type: QuestionType;
   content: string;
-  answer?: string;
+  answer?: string | null;
   score: number;
   sort_order: number;
   options?: string[] | null;

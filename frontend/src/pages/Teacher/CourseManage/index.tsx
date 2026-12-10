@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { App, Table, Button, Modal, Form, Input, Space, Popconfirm } from 'antd';
+import { App, Table, Button, Modal, Form, Input, Select, Space, Popconfirm } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import { getCourses, createCourse, updateCourse, deleteCourse } from '../../../api/courses';
+import { getUsers } from '../../../api/users';
+import useAuthStore from '../../../store/auth';
 import type { Course } from '../../../types/course';
+import type { User } from '../../../types/user';
 import EmptyState from '../../../components/EmptyState';
 import PageHeader from '../../../components/PageHeader';
 import PageCard from '../../../components/PageCard';
@@ -13,11 +16,15 @@ const { TextArea } = Input;
 interface CourseFormValues {
   name: string;
   description?: string;
+  teacher_id?: number;
 }
 
 const CourseManage = () => {
   const { message } = App.useApp();
+  const user = useAuthStore((state) => state.user);
+  const isAdmin = user?.role === 'admin';
   const [courses, setCourses] = useState<Course[]>([]);
+  const [teachers, setTeachers] = useState<User[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -47,6 +54,13 @@ const CourseManage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, pageSize]);
 
+  useEffect(() => {
+    if (!isAdmin) return;
+    getUsers({ role: 'teacher', page: 1, page_size: 100 })
+      .then((res) => setTeachers(res.data.items || []))
+      .catch(() => message.error('获取教师列表失败'));
+  }, [isAdmin, message]);
+
   const handleAdd = () => {
     setEditingCourse(null);
     form.resetFields();
@@ -55,6 +69,7 @@ const CourseManage = () => {
 
   const handleEdit = (record: Course) => {
     setEditingCourse(record);
+    form.resetFields();
     form.setFieldsValue({ name: record.name, description: record.description ?? undefined });
     setModalVisible(true);
   };
@@ -65,7 +80,9 @@ const CourseManage = () => {
       message.success('删除成功');
       fetchCourses(page, pageSize);
     } catch (error) {
-      message.error('删除失败');
+      message.error(
+        (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail || '删除失败'
+      );
     }
   };
 
@@ -74,7 +91,10 @@ const CourseManage = () => {
       const values = await form.validateFields();
       setSubmitting(true);
       if (editingCourse) {
-        await updateCourse(editingCourse.id, values);
+        await updateCourse(editingCourse.id, {
+          name: values.name,
+          description: values.description,
+        });
         message.success('更新成功');
       } else {
         await createCourse(values);
@@ -83,7 +103,10 @@ const CourseManage = () => {
       setModalVisible(false);
       fetchCourses(page, pageSize);
     } catch (error) {
-      message.error('操作失败');
+      if ((error as { errorFields?: unknown })?.errorFields) return;
+      message.error(
+        (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail || '操作失败'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -93,6 +116,9 @@ const CourseManage = () => {
     { title: 'ID', dataIndex: 'id', key: 'id', width: 70 },
     { title: '课程名称', dataIndex: 'name', key: 'name' },
     { title: '课程描述', dataIndex: 'description', key: 'description', ellipsis: true },
+    ...(isAdmin
+      ? [{ title: '归属教师', dataIndex: 'teacher_name', key: 'teacher_name', render: (v?: string | null) => v || '-' }]
+      : []),
     {
       title: '创建时间',
       dataIndex: 'created_at',
@@ -170,6 +196,18 @@ const CourseManage = () => {
           <Form.Item name="name" label="课程名称" rules={[{ required: true, message: '请输入课程名称' }]}>
             <Input maxLength={100} placeholder="请输入课程名称" />
           </Form.Item>
+          {isAdmin && !editingCourse && (
+            <Form.Item
+              name="teacher_id"
+              label="归属教师"
+              rules={[{ required: true, message: '请选择归属教师' }]}
+            >
+              <Select
+                placeholder="请选择归属教师"
+                options={teachers.map((t) => ({ value: t.id, label: `${t.name}（${t.username}）` }))}
+              />
+            </Form.Item>
+          )}
           <Form.Item name="description" label="课程描述">
             <TextArea rows={3} placeholder="请输入课程描述" />
           </Form.Item>

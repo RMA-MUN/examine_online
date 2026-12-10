@@ -9,7 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.main import app
+from app.models.course import Course
 from app.models.user import User
+from app.services.teacher_subject_service import assign_subject_to_teacher
 from app.utils.security import create_access_token
 
 
@@ -38,6 +40,16 @@ async def _make_user(db: AsyncSession, role: str, username: str) -> User:
     return user
 
 
+async def _make_course_for_teacher(db: AsyncSession, teacher: User, name: str = "数据结构") -> Course:
+    course = Course(name=name, teacher_id=teacher.id)
+    db.add(course)
+    await db.flush()
+    await assign_subject_to_teacher(db, teacher.id, course.id)
+    await db.commit()
+    await db.refresh(course)
+    return course
+
+
 def _make_bank_xlsx_bytes() -> bytes:
     import openpyxl
 
@@ -53,6 +65,7 @@ def _make_bank_xlsx_bytes() -> bytes:
 @pytest.mark.asyncio
 async def test_bank_import_file(client, db: AsyncSession):
     teacher = await _make_user(db, "teacher", "bank_imp_t")
+    course = await _make_course_for_teacher(db, teacher)
     files = {
         "file": (
             "bank.xlsx",
@@ -60,7 +73,12 @@ async def test_bank_import_file(client, db: AsyncSession):
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
     }
-    r = await client.post("/api/bank/questions/import-file", files=files, headers=_auth_header(teacher))
+    r = await client.post(
+        "/api/bank/questions/import-file",
+        data={"course_id": str(course.id)},
+        files=files,
+        headers=_auth_header(teacher),
+    )
     assert r.status_code in (200, 201)
     payload = r.json()["data"]
     count = payload.get("count", payload.get("imported_count"))
@@ -90,8 +108,14 @@ async def test_bank_import_requires_teacher(client, db: AsyncSession):
 @pytest.mark.asyncio
 async def test_bank_import_rejects_bad_extension(client, db: AsyncSession):
     teacher = await _make_user(db, "teacher", "bank_imp_t2")
+    course = await _make_course_for_teacher(db, teacher)
     files = {"file": ("bank.txt", b"not a workbook", "text/plain")}
-    r = await client.post("/api/bank/questions/import-file", files=files, headers=_auth_header(teacher))
+    r = await client.post(
+        "/api/bank/questions/import-file",
+        data={"course_id": str(course.id)},
+        files=files,
+        headers=_auth_header(teacher),
+    )
     assert r.status_code == 400
 
 
@@ -112,6 +136,7 @@ def _make_bank_xlsx_bytes_with_bad_row() -> bytes:
 async def test_bank_import_parse_error_returns_http_400(client, db: AsyncSession):
     """解析失败必须回 HTTP 400（而非装饰器的 201），且不写入任何题库题。"""
     teacher = await _make_user(db, "teacher", "bank_imp_t3")
+    course = await _make_course_for_teacher(db, teacher)
     files = {
         "file": (
             "bank.xlsx",
@@ -119,7 +144,12 @@ async def test_bank_import_parse_error_returns_http_400(client, db: AsyncSession
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
     }
-    r = await client.post("/api/bank/questions/import-file", files=files, headers=_auth_header(teacher))
+    r = await client.post(
+        "/api/bank/questions/import-file",
+        data={"course_id": str(course.id)},
+        files=files,
+        headers=_auth_header(teacher),
+    )
     assert r.status_code == 400
     body = r.json()
     assert body["code"] == 400
@@ -129,3 +159,18 @@ async def test_bank_import_parse_error_returns_http_400(client, db: AsyncSession
     r = await client.get("/api/bank/questions", headers=_auth_header(teacher))
     assert r.status_code == 200
     assert r.json()["data"]["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_bank_import_requires_course_id(client, db: AsyncSession):
+    """缺少 course_id 时表单校验必须返回 422。"""
+    teacher = await _make_user(db, "teacher", "bank_imp_t4")
+    files = {
+        "file": (
+            "bank.xlsx",
+            _make_bank_xlsx_bytes(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+    }
+    r = await client.post("/api/bank/questions/import-file", files=files, headers=_auth_header(teacher))
+    assert r.status_code == 422
