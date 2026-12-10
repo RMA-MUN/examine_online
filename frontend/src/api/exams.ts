@@ -48,8 +48,8 @@ export const saveAnswers = (
 ): Promise<ApiResponse<unknown>> =>
   axios.post(`/api/exams/${examId}/save`, { answers, marked: marked ?? [] }) as Promise<ApiResponse<unknown>>;
 
-export const submitExam = (examId: number, answers: Record<string, AnswerValue>): Promise<ApiResponse<{ score: number }>> =>
-  axios.post(`/api/exams/${examId}/submit`, { answers }) as Promise<ApiResponse<{ score: number }>>;
+export const submitExam = (examId: number, answers: Record<string, AnswerValue>): Promise<ApiResponse<{ score: number | null }>> =>
+  axios.post(`/api/exams/${examId}/submit`, { answers }) as Promise<ApiResponse<{ score: number | null }>>;
 
 export const autoSubmitExam = (
   examId: number

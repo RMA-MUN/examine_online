@@ -12,6 +12,7 @@ import {
 } from '../../../api/exams';
 import { getCourses } from '../../../api/courses';
 import { getClasses } from '../../../api/classes';
+import { getEffectiveParams } from '../../../api/params';
 import PageHeader from '../../../components/PageHeader';
 import ImportModal from '../../../components/ImportModal';
 import RubricEditor from '../../../components/RubricEditor';
@@ -54,6 +55,7 @@ const ExamEdit = () => {
 
   const fetchData = async () => {
     if (isNew) {
+      const paramsPromise = getEffectiveParams().catch(() => null);
       try {
         const [coursesRes, classesRes] = await Promise.all([
           getCourses({ page: 1, page_size: 100 }),
@@ -64,13 +66,33 @@ const ExamEdit = () => {
       } catch (error) {
         message.error('加载课程或班级列表失败');
       }
-      // 总览页「新建考试」弹窗经路由 state 透传的基础信息（name/duration/total），映射回填表单
-      const preset = (location.state ?? null) as { name?: string; duration?: number; total?: number } | null;
+      const params = await paramsPromise;
+      const defaults = params?.data;
+      const parseDefault = (val: string | undefined, fallback: number, min = 0) => {
+        if (val == null || val.trim() === '') return fallback;
+        const n = Number(val);
+        return Number.isFinite(n) && n >= min ? n : fallback;
+      };
+      examForm.setFieldsValue({
+        duration: parseDefault(defaults?.['default.duration'], 120, 1),
+        pass_score: parseDefault(defaults?.['default.pass_score'], 60, 0),
+        max_switch: parseDefault(defaults?.['default.max_switch'], 3, 0),
+      });
+      // 总览页「新建考试」弹窗经路由 state 透传的基础信息，覆盖系统默认值
+      const preset = (location.state ?? null) as {
+        name?: string;
+        duration?: number;
+        total?: number;
+        pass_score?: number;
+        max_switch?: number;
+      } | null;
       if (preset) {
         examForm.setFieldsValue({
           ...(preset.name ? { title: preset.name } : {}),
-          ...(preset.duration ? { duration: preset.duration } : {}),
-          ...(preset.total ? { total_score: preset.total } : {}),
+          ...(preset.duration != null ? { duration: preset.duration } : {}),
+          ...(preset.total != null ? { total_score: preset.total } : {}),
+          ...(preset.pass_score != null ? { pass_score: preset.pass_score } : {}),
+          ...(preset.max_switch != null ? { max_switch: preset.max_switch } : {}),
         });
       }
       return;

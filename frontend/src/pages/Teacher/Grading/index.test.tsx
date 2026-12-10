@@ -1,10 +1,13 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { App } from 'antd';
 import { MemoryRouter } from 'react-router-dom';
 import Grading from './index';
+import Workspace from './Workspace';
 import * as examsApi from '../../../api/exams';
 import * as gradingApi from '../../../api/grading';
+import type { ExamRecord } from '../../../types/record';
+import type { Answer } from '../../../types/answer';
 
 beforeEach(() => {
   vi.spyOn(examsApi, 'getExams').mockResolvedValue({
@@ -79,3 +82,131 @@ it('点击表格“阅卷”打开该生整卷抽屉', async () => {
   expect(await screen.findByText('王浩然 的答卷')).toBeInTheDocument();
   expect(gradingApi.getRecordAnswers).toHaveBeenCalledWith(1);
 }, 15000);
+
+it('Workspace 在 pending 无 ai_score 与 failed 时展示 AI 评分触发按钮并可调用重试接口', async () => {
+  const retrySpy = vi
+    .spyOn(gradingApi, 'retryAiGrading')
+    .mockResolvedValue({ code: 200, message: 'success', data: { answer_id: 11, status: 'pending' } } as never);
+  const rec: ExamRecord = {
+    id: 1,
+    exam_id: 10,
+    student_id: 1,
+    score: 0,
+    status: 'submitted',
+    switch_count: 0,
+    start_time: '2026-08-05 10:00:00',
+    submit_time: '2026-08-05 11:00:00',
+    created_at: '2026-08-05 09:00:00',
+  };
+  const pendingEssay: Answer = {
+    id: 11,
+    record_id: 1,
+    question_id: 101,
+    student_answer: '作答',
+    score: 0,
+    created_at: '2026-08-05 09:00:00',
+    question: { type: 'essay', content: '简答题', score: 10, answer: '参考' },
+    ai_grading: {
+      answer_id: 11,
+      question_id: 101,
+      record_id: 1,
+      grading_status: 'pending',
+      grading_source: 'pending',
+      has_ai_task: false,
+      ai_score: null,
+    },
+  };
+  const { rerender } = render(
+    <App>
+      <Workspace record={rec} answers={[pendingEssay]} loading={false} selectedIdx={0} onSelectIdx={vi.fn()} />
+    </App>
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'AI 评分' }));
+  await waitFor(() => expect(retrySpy).toHaveBeenCalledWith(11));
+  await screen.findByText('已提交 AI 评分');
+  expect(screen.queryByRole('button', { name: /^(重新 )?AI 评分$/ })).toBeNull();
+
+  const failedEssay: Answer = {
+    ...pendingEssay,
+    id: 12,
+    ai_grading: {
+      answer_id: 12,
+      question_id: 101,
+      record_id: 1,
+      grading_status: 'failed',
+      grading_source: 'failed',
+      has_ai_task: true,
+      ai_score: null,
+      last_error: 'timeout',
+    },
+  };
+  rerender(
+    <App>
+      <Workspace record={rec} answers={[failedEssay]} loading={false} selectedIdx={0} onSelectIdx={vi.fn()} />
+    </App>
+  );
+  fireEvent.click(await screen.findByText(/AI 评分依据（failed）/));
+  expect(await screen.findByText('timeout')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '重新 AI 评分' }));
+  await waitFor(() => expect(retrySpy).toHaveBeenCalledWith(12));
+  await screen.findByText('已重新提交 AI 评分');
+  expect(screen.queryByRole('button', { name: /^(重新 )?AI 评分$/ })).toBeNull();
+  expect(screen.queryByText('timeout')).toBeNull();
+  expect(screen.getByText(/AI 评分依据（pending）/)).toBeInTheDocument();
+
+  const queuedPendingEssay: Answer = {
+    ...pendingEssay,
+    id: 13,
+    ai_grading: {
+      answer_id: 13,
+      question_id: 101,
+      record_id: 1,
+      grading_status: 'pending',
+      grading_source: 'pending',
+      has_ai_task: true,
+      ai_score: null,
+    },
+  };
+  rerender(
+    <App>
+      <Workspace record={rec} answers={[queuedPendingEssay]} loading={false} selectedIdx={0} onSelectIdx={vi.fn()} />
+    </App>
+  );
+  expect(screen.queryByRole('button', { name: /^(重新 )?AI 评分$/ })).toBeNull();
+});
+
+it('得分列在 score 为 null 时显示待批改', async () => {
+  vi.spyOn(gradingApi, 'getExamRecords').mockResolvedValueOnce({
+    code: 200,
+    message: 'success',
+    data: {
+      items: [
+        {
+          id: 2,
+          exam_id: 10,
+          student_id: 2,
+          score: null,
+          status: 'submitted',
+          switch_count: 0,
+          start_time: '2026-08-05 10:00:00',
+          submit_time: '2026-08-05 11:00:00',
+          created_at: '2026-08-05 09:00:00',
+          student: {
+            id: 2,
+            username: 'stu02',
+            role: 'student',
+            name: '李四',
+            email: 'stu02@example.com',
+            phone: null,
+            is_active: true,
+            created_at: '2026-01-01 00:00:00',
+          },
+        },
+      ],
+      total: 1,
+    },
+  } as never);
+  renderGrading('/grading?examId=10');
+  expect(await screen.findByText('李四')).toBeInTheDocument();
+  expect(screen.getByText('待批改')).toBeInTheDocument();
+});

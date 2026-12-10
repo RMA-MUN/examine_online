@@ -16,6 +16,7 @@ export interface AiGrading {
   record_id: number;
   grading_status: 'pending' | 'processing' | 'completed' | 'failed' | string;
   grading_source: 'pending' | 'ai' | 'teacher' | 'auto' | 'failed' | string;
+  has_ai_task?: boolean;
   ai_score?: number | null;
   ai_feedback?: {
     reasoning?: string;
@@ -32,7 +33,7 @@ export interface Answer {
   record_id: number;
   question_id: number;
   student_answer?: string | null;
-  score: number;
+  score: number | null;
   is_correct?: boolean | null;
   teacher_comment?: string | null;
   graded_at?: string | null;

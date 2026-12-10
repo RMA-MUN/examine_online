@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { App, Button, Modal } from 'antd';
 import { useNavigate, useParams } from 'react-router-dom';
 import { getExam, getPaper, saveAnswers, submitExam, autoSubmitExam, recordSwitch, getSwitchStatus, reportEvent, getAnnouncements } from '../../../api/exams';
+import { getEffectiveParams } from '../../../api/params';
 import QuestionRenderer from '../../../components/QuestionRenderer';
 import EmptyState from '../../../components/EmptyState';
 import useAuthStore from '../../../store/auth';
@@ -57,8 +58,31 @@ const ExamTaking = () => {
   const [notice, setNotice] = useState<{ id: number; message: string } | null>(null);
   const seenNoticeIds = useRef<Set<number>>(new Set());
   const [timeLeft, setTimeLeft] = useState(0);
+  const [saveInterval, setSaveInterval] = useState(30);
   const autoSubmittedRef = useRef(false);
   const endedNotified = useRef(false);
+  // 试卷未加载前禁止自动保存：否则隐藏/刷新会用空 answers 覆盖已存草稿并清空标记
+  const paperLoadedRef = useRef(false);
+  // 自动保存读取 ref 而非依赖 state：连续作答不会重置保存计时器，避免保存被一直推迟
+  const answersRef = useRef(answers);
+  const markedRef = useRef(marked);
+  useEffect(() => {
+    answersRef.current = answers;
+  }, [answers]);
+  useEffect(() => {
+    markedRef.current = marked;
+  }, [marked]);
+
+  useEffect(() => {
+    getEffectiveParams()
+      .then((res) => {
+        const val = res?.data?.['default.save_interval'];
+        if (val == null || String(val).trim() === '') return;
+        const raw = Number(val);
+        if (Number.isFinite(raw)) setSaveInterval(Math.min(300, Math.max(3, raw)));
+      })
+      .catch(() => {});
+  }, []);
 
   // 自动保存 / 60s 校准发现记录已不在进行中（强交 / 超时 / 已交卷）时提示并离场；
   // 若已由自动交卷或切屏强交触发弹窗，不再重复弹结束确认框
@@ -222,7 +246,9 @@ const ExamTaking = () => {
         setLoading(true);
         try {
           const res = await submitExam(Number(examId), answers);
-          message.success(`交卷成功，得分：${res.data.score}`);
+          message.success(
+            res.data.score == null ? '交卷成功，成绩待公布' : `交卷成功，得分：${res.data.score}`
+          );
           navigate('/my-records');
         } catch (error) {
           message.error('交卷失败');
@@ -269,34 +295,58 @@ const ExamTaking = () => {
     return () => clearInterval(timer);
   }, [hasPaper, examId, handleExamEnded]);
 
-  useEffect(() => {
-    const timer = setInterval(async () => {
-      try {
-        const res = await saveAnswers(Number(examId), answers, marked);
-        if (res.code !== 200) {
-          handleExamEnded();
-          return;
-        }
-        setLastSavedAt(new Date());
-      } catch {
-        /* 网络异常时跳过本轮，下一轮重试 */
+  // 稳定间隔自动保存：定时器不因作答变化重建，读 ref 拿最新答案，避免打字饿死保存
+  const saveNow = useCallback(async () => {
+    if (!paperLoadedRef.current) return;
+    try {
+      const res = await saveAnswers(Number(examId), answersRef.current, markedRef.current);
+      if (res.code !== 200) {
+        handleExamEnded();
+        return;
       }
-    }, 30000);
+      setLastSavedAt(new Date());
+    } catch {
+      /* 网络异常时跳过本轮，下一轮重试 */
+    }
+  }, [examId, handleExamEnded]);
+
+  useEffect(() => {
+    const timer = setInterval(() => void saveNow(), saveInterval * 1000);
     return () => clearInterval(timer);
-  }, [answers, marked, examId, handleExamEnded]);
+  }, [saveNow, saveInterval]);
+
+  // 页面隐藏/关闭前立即保存一次，缩窄最后一次定时保存到超时/强交之间的丢字窗口
+  useEffect(() => {
+    const flushWhenHidden = () => {
+      if (document.hidden) void saveNow();
+    };
+    document.addEventListener('visibilitychange', flushWhenHidden);
+    window.addEventListener('beforeunload', saveNow);
+    return () => {
+      document.removeEventListener('visibilitychange', flushWhenHidden);
+      window.removeEventListener('beforeunload', saveNow);
+    };
+  }, [saveNow]);
 
   useEffect(() => {
     const fetchPaper = async () => {
+      paperLoadedRef.current = false;
       try {
         const res = await getPaper(Number(examId));
         if (!res.data) {
           setLoadError(res.message || '获取试卷失败');
           return;
         }
+        const loadedAnswers = res.data.saved_answers || {};
+        const loadedMarked = res.data.marked_question_ids || [];
+        // 先同步写入 ref 再允许保存，确保 flush/interval 不会用初始空值覆盖服务端草稿
+        answersRef.current = loadedAnswers;
+        markedRef.current = loadedMarked;
+        paperLoadedRef.current = true;
         setTimeLeft(res.data.remaining_seconds);
         setPaper(res.data);
-        setAnswers(res.data.saved_answers || {});
-        setMarked(res.data.marked_question_ids || []);
+        setAnswers(loadedAnswers);
+        setMarked(loadedMarked);
         setLoadError(null);
       } catch (error) {
         setLoadError('获取试卷失败');
@@ -490,7 +540,7 @@ const ExamTaking = () => {
             </div>
             <div className="row">
               <span className="meta" id="save-state">
-                {lastSavedAt ? `已自动保存 ${formatClock(lastSavedAt)}` : '作答将每 30 秒自动保存'}
+                {lastSavedAt ? `已自动保存 ${formatClock(lastSavedAt)}` : `作答将每 ${saveInterval} 秒自动保存`}
               </span>
               <button type="button" className="btn btn-secondary" onClick={() => currentQuestion && toggleMark(currentQuestion.id)}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" width="15" height="15">
@@ -574,7 +624,7 @@ const ExamTaking = () => {
                 · 考试过程中请勿切换窗口
                 {maxSwitch !== null ? `，切屏超过 ${maxSwitch} 次系统将标记为异常。` : '，切屏行为将被记录。'}
               </p>
-              <p>· 答案每 30 秒自动保存，如遇断网可重新登录继续作答。</p>
+              <p>· 答案每 {saveInterval} 秒自动保存，如遇断网可重新登录继续作答。</p>
               <p>· 交卷后不可修改，请确认答题卡无遗漏。</p>
             </div>
           </div>

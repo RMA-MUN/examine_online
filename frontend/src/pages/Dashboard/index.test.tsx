@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Dashboard from './index';
 import { exportScores, getDashboard, getScoreExportOptions } from '../../api/statistics';
+import { getEffectiveParams } from '../../api/params';
 import { downloadDashboardFile } from '../../utils/dashboardExport';
 import type { ApiResponse } from '../../types/api';
 import type {
@@ -16,6 +17,21 @@ vi.mock('../../api/statistics', () => ({
   getDashboard: vi.fn(),
   exportScores: vi.fn(),
   getScoreExportOptions: vi.fn(),
+}));
+
+vi.mock('../../api/params', () => ({
+  getEffectiveParams: vi.fn().mockResolvedValue({
+    data: {
+      'default.duration': '90',
+      'default.pass_score': '50',
+      'default.max_switch': '2',
+      'default.save_interval': '15',
+      'switch.show_objective_score': 'true',
+      'switch.show_answer': 'false',
+      'switch.auto_objective': 'true',
+      'switch.ai_assist': 'true',
+    },
+  }),
 }));
 
 vi.mock('../../utils/dashboardExport', () => ({
@@ -42,6 +58,7 @@ const mockGetDashboard = getDashboard as Mock;
 const mockDownloadDashboardFile = downloadDashboardFile as Mock;
 const mockExportScores = exportScores as Mock;
 const mockGetScoreExportOptions = getScoreExportOptions as Mock;
+const mockGetEffectiveParams = getEffectiveParams as Mock;
 
 const studentData: StudentDashboardData = {
   role: 'student',
@@ -111,6 +128,18 @@ const renderDashboard = (data: StudentDashboardData | TeacherDashboardData | Adm
 describe('Dashboard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetEffectiveParams.mockResolvedValue({
+      data: {
+        'default.duration': '90',
+        'default.pass_score': '50',
+        'default.max_switch': '2',
+        'default.save_interval': '15',
+        'switch.show_objective_score': 'true',
+        'switch.show_answer': 'false',
+        'switch.auto_objective': 'true',
+        'switch.ai_assist': 'true',
+      },
+    });
     mockGetScoreExportOptions.mockResolvedValue({
       data: {
         classes: [{ id: 1, name: '计科2401班' }],
@@ -227,10 +256,40 @@ describe('Dashboard', () => {
     error.mockRestore();
   });
 
-  it('渲染4张KPI与6个功能模组', async () => {
-    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  it('教师渲染 4 张 KPI 与 5 个功能模组', async () => {
+    renderDashboard(teacherData);
     expect(await screen.findByTestId('kpi-running')).toBeInTheDocument();
-    expect(screen.getAllByTestId(/module-/).length).toBe(6);
+    expect(screen.getAllByTestId(/module-/)).toHaveLength(5);
+    expect(screen.getByText('5 个模块 · 桌面网页端')).toBeInTheDocument();
+    expect(screen.queryByTestId('module-admin')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('module-my-records')).not.toBeInTheDocument();
+  });
+
+  it('管理员渲染 4 张 KPI 与 6 个功能模组', async () => {
+    renderDashboard(adminData);
+    expect(await screen.findByTestId('kpi-running')).toBeInTheDocument();
+    expect(screen.getAllByTestId(/module-/)).toHaveLength(6);
+    expect(screen.getByText('6 个模块 · 桌面网页端')).toBeInTheDocument();
+    expect(screen.getByTestId('module-admin')).toBeInTheDocument();
+    expect(screen.queryByTestId('module-my-records')).not.toBeInTheDocument();
+  });
+
+  it('学生只看到学生模块，没有新建考试和全局 KPI', async () => {
+    renderDashboard(studentData);
+    await screen.findByRole('img', { name: '最近成绩与及格线图表' });
+    expect(screen.getAllByTestId(/module-/)).toHaveLength(2);
+    expect(screen.getByText('2 个模块 · 桌面网页端')).toBeInTheDocument();
+    expect(screen.getByTestId('module-student-exam')).toBeInTheDocument();
+    expect(screen.getByTestId('module-my-records')).toBeInTheDocument();
+    expect(screen.queryByTestId('module-admin')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('module-teacher-grading')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /新建考试/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /成绩明细导出/ })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('kpi-running')).not.toBeInTheDocument();
+    expect(screen.queryByText('进行中的考试')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('module-my-records'));
+    expect(mockNavigate).toHaveBeenCalledWith('/my-records');
   });
 
   it('总览表格渲染接口真实数据而非演示数据', async () => {
@@ -285,5 +344,66 @@ describe('Dashboard', () => {
     mockNavigate.mockClear();
     fireEvent.keyDown(recordItem, { key: ' ' });
     expect(mockNavigate).toHaveBeenCalledWith('/my-records', { state: { recordId: 1 } });
+  });
+
+  it('新建考试弹窗回填系统默认参数并透传 pass_score 与 max_switch', async () => {
+    renderDashboard(teacherData);
+
+    fireEvent.click(await screen.findByRole('button', { name: /新建考试/ }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('考试时长（分钟）')).toHaveValue('90');
+      expect(screen.getByLabelText('试卷总分')).toHaveValue('100');
+      expect(screen.getByLabelText('及格分')).toHaveValue('50');
+      expect(screen.getByLabelText('最大切屏次数')).toHaveValue('2');
+    });
+
+    fireEvent.change(screen.getByLabelText('考试名称'), { target: { value: '编译原理期末考' } });
+    fireEvent.click(screen.getByRole('button', { name: /创建并组卷/ }));
+
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith('/exams/new', {
+        state: {
+          name: '编译原理期末考',
+          duration: 90,
+          total: 100,
+          pass_score: 50,
+          max_switch: 2,
+        },
+      })
+    );
+  });
+
+  it('学生模块不展示后端刻意置零的在线人数与进行中考试', async () => {
+    renderDashboard({ ...studentData, online: 0, running_exams: [] });
+
+    const card = await screen.findByTestId('module-student-exam');
+    expect(card).toHaveTextContent('2 场可参加');
+    expect(card).not.toHaveTextContent('0 人在线');
+    expect(screen.queryByText(/0 人在线 · 0 场进行中/)).not.toBeInTheDocument();
+  });
+
+  it('学生端最近成绩全部未公布时显示成绩待公布并展示图表 EmptyState', async () => {
+    renderDashboard({
+      ...studentData,
+      recent_records: [
+        {
+          id: 10,
+          exam_id: 5,
+          exam_title: '待公布期中考试',
+          score: null,
+          pass_score: 60,
+          status: 'submitted',
+          submit_time: '2026-07-01 11:00:00',
+        },
+      ],
+    });
+
+    expect(await screen.findByText('待公布期中考试')).toBeInTheDocument();
+    expect(screen.getByText(/成绩待公布/)).toBeInTheDocument();
+    expect(screen.queryByText('已通过')).not.toBeInTheDocument();
+    expect(screen.queryByText('未通过')).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: '最近成绩与及格线图表' })).not.toBeInTheDocument();
+    expect(screen.getByText('暂无已公布成绩')).toBeInTheDocument();
   });
 });

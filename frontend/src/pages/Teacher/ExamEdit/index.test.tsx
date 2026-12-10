@@ -6,6 +6,7 @@ import ExamEdit from './index';
 import * as examsApi from '../../../api/exams';
 import * as coursesApi from '../../../api/courses';
 import * as classesApi from '../../../api/classes';
+import * as paramsApi from '../../../api/params';
 import type { Question } from '../../../types/question';
 
 const baseExam = {
@@ -291,4 +292,115 @@ test('行内删除调用 deleteQuestion', async () => {
   fireEvent.click(await screen.findByRole('button', { name: /^(确\s*定|OK)$/ }));
 
   await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith(11));
+});
+
+const renderNewExam = (state?: Record<string, unknown>) =>
+  render(
+    <MemoryRouter initialEntries={[{ pathname: '/exams/new', state }]}>
+      <App>
+        <Routes>
+          <Route path="/exams/new" element={<ExamEdit />} />
+        </Routes>
+      </App>
+    </MemoryRouter>,
+  );
+
+test('新建考试无路由 preset 时回填系统有效默认参数', async () => {
+  vi.spyOn(coursesApi, 'getCourses').mockResolvedValue({
+    code: 200,
+    message: 'success',
+    data: { items: [], total: 0, page: 1, page_size: 100 },
+  } as never);
+  vi.spyOn(classesApi, 'getClasses').mockResolvedValue({
+    code: 200,
+    message: 'success',
+    data: { items: [], total: 0, page: 1, page_size: 100 },
+  } as never);
+  vi.spyOn(paramsApi, 'getEffectiveParams').mockResolvedValue({
+    code: 200,
+    message: 'success',
+    data: {
+      'default.duration': '90',
+      'default.pass_score': '50',
+      'default.save_interval': '15',
+      'default.max_switch': '2',
+      'switch.show_objective_score': 'true',
+      'switch.show_answer': 'false',
+      'switch.auto_objective': 'true',
+      'switch.ai_assist': 'true',
+    },
+  } as never);
+
+  renderNewExam();
+
+  await waitFor(() => {
+    expect(screen.getByLabelText('考试时长(分钟)')).toHaveValue('90');
+    expect(screen.getByLabelText('及格分')).toHaveValue('50');
+    expect(screen.getByLabelText('最大切屏次数')).toHaveValue('2');
+  });
+});
+
+test('新建考试路由 preset 优先覆盖系统默认参数', async () => {
+  vi.spyOn(coursesApi, 'getCourses').mockResolvedValue({
+    code: 200,
+    message: 'success',
+    data: { items: [], total: 0, page: 1, page_size: 100 },
+  } as never);
+  vi.spyOn(classesApi, 'getClasses').mockResolvedValue({
+    code: 200,
+    message: 'success',
+    data: { items: [], total: 0, page: 1, page_size: 100 },
+  } as never);
+  vi.spyOn(paramsApi, 'getEffectiveParams').mockResolvedValue({
+    code: 200,
+    message: 'success',
+    data: {
+      'default.duration': '90',
+      'default.pass_score': '50',
+      'default.save_interval': '15',
+      'default.max_switch': '2',
+      'switch.show_objective_score': 'true',
+      'switch.show_answer': 'false',
+      'switch.auto_objective': 'true',
+      'switch.ai_assist': 'true',
+    },
+  } as never);
+
+  renderNewExam({
+    name: '编译原理期末考',
+    duration: 150,
+    total: 120,
+    pass_score: 72,
+    max_switch: 0,
+  });
+
+  await waitFor(() => {
+    expect(screen.getByLabelText('考试标题')).toHaveValue('编译原理期末考');
+    expect(screen.getByLabelText('考试时长(分钟)')).toHaveValue('150');
+    expect(screen.getByLabelText('总分')).toHaveValue('120');
+    expect(screen.getByLabelText('及格分')).toHaveValue('72');
+    expect(screen.getByLabelText('最大切屏次数')).toHaveValue('0');
+  });
+});
+
+test('新建考试有效参数请求失败时回退本地默认值', async () => {
+  vi.spyOn(coursesApi, 'getCourses').mockResolvedValue({
+    code: 200,
+    message: 'success',
+    data: { items: [], total: 0, page: 1, page_size: 100 },
+  } as never);
+  vi.spyOn(classesApi, 'getClasses').mockResolvedValue({
+    code: 200,
+    message: 'success',
+    data: { items: [], total: 0, page: 1, page_size: 100 },
+  } as never);
+  vi.spyOn(paramsApi, 'getEffectiveParams').mockRejectedValue(new Error('network error'));
+
+  renderNewExam();
+
+  await waitFor(() => {
+    expect(screen.getByLabelText('考试时长(分钟)')).toHaveValue('120');
+    expect(screen.getByLabelText('及格分')).toHaveValue('60');
+    expect(screen.getByLabelText('最大切屏次数')).toHaveValue('3');
+  });
 });

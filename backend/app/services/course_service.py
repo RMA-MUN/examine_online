@@ -1,8 +1,10 @@
 """课程管理服务：课程的增删改查与分页列表，课程归属创建或被授权教师。"""
 
+from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import delete, func, or_, select
 from app.models.course import Course
+from app.models.exam import Exam
 from app.models.teacher_subject import TeacherSubject
 
 async def get_courses(db: AsyncSession, teacher_id: int = None, page: int = 1, page_size: int = 10):
@@ -71,11 +73,19 @@ async def update_course(db: AsyncSession, course_id: int, course_data: dict):
 async def delete_course(db: AsyncSession, course_id: int):
     """删除课程，先清理教师学科授权记录以避免 ORM backref 置空外键约束冲突。
 
-    :return: 删除成功返回 True，课程不存在返回 False
+    :return: 删除成功返回 True，课程不存在返回 False；课程下仍有考试时抛 409
     """
     course = await get_course(db, course_id)
     if not course:
         return False
+    exam_count = (
+        await db.execute(
+            select(func.count()).select_from(Exam).where(Exam.course_id == course_id)
+        )
+    ).scalar_one()
+    # exams.course_id 非空且无级联，先拦下有考试的课程，避免 IntegrityError 变成 500
+    if exam_count:
+        raise HTTPException(status_code=409, detail="该课程下仍有考试，无法删除")
     await db.execute(delete(TeacherSubject).where(TeacherSubject.subject_id == course_id))
     # 清理当前会话中可能已加载的 teacher_subjects 反向引用集合，避免 db.delete 尝试将 subject_id 置为 NULL
     db.expire(course)

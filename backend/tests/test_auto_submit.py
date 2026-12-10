@@ -15,6 +15,7 @@ from app.models.course import Course
 from app.models.exam import Exam
 from app.models.exam_record import ExamRecord
 from app.models.question import Question
+from app.models.system_param import SystemParam
 from app.models.user import User
 from app.utils.security import create_access_token
 
@@ -139,6 +140,39 @@ async def test_auto_submit_idempotent_when_already_graded(client, db: AsyncSessi
     data = resp.json()["data"]
     assert data["status"] == "graded"
     assert data["score"] == 88
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("visible", [True, False])
+async def test_auto_submit_race_with_manual_submit_returns_idempotent_success(
+    client, db: AsyncSession, monkeypatch, visible: bool
+):
+    """并发手动交卷先抢占时，自动交卷应重新读取状态并返回幂等成功而非 400。"""
+    _, student, exam, record, _ = await _seed(db)
+    if not visible:
+        db.add(SystemParam(key="switch.show_objective_score", value="false"))
+        await db.commit()
+
+    import app.api.exam_student as exam_student_api
+
+    async def fake_submit(db_arg, exam_id, student_id, submitted_answers=None, force=False):
+        # 模拟另一个请求已交卷：状态先落库，本请求的抢占随后失败
+        record.status = "submitted"
+        record.score = 5
+        await db.commit()
+        return None, "考试已提交，请勿重复提交"
+
+    monkeypatch.setattr(exam_student_api, "submit_exam", fake_submit)
+
+    resp = await client.post(
+        f"/api/exams/{exam.id}/auto-submit", headers=_auth_header(student)
+    )
+    assert resp.status_code == 200
+    data = resp.json()["data"]
+    assert set(data) == {"record_id", "exam_id", "status", "score"}
+    assert data["record_id"] == record.id
+    assert data["status"] == "submitted"
+    assert data["score"] == (5 if visible else None)
 
 
 @pytest.mark.asyncio

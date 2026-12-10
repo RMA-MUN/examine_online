@@ -1,13 +1,17 @@
 """课程归属、自动授权与教师权限测试。"""
 
+from datetime import datetime
+
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.main import app
 from app.models.course import Course
+from app.models.exam import Exam
 from app.models.teacher_subject import TeacherSubject
 from app.models.user import User
 from app.services.teacher_subject_service import can_teacher_manage_subject
@@ -238,3 +242,83 @@ async def test_admin_can_list_all_and_manage_any_course(client, db: AsyncSession
 
     dele = await client.delete(f"/api/courses/{c2.id}", headers=_auth_header(admin))
     assert dele.status_code == 200
+
+
+def _exam_payload(course_id: int, title: str = "历史考试") -> dict:
+    return {
+        "course_id": course_id,
+        "title": title,
+        "start_time": datetime(2026, 8, 10, 10, 0, 0),
+        "end_time": datetime(2026, 8, 10, 12, 0, 0),
+        "duration": 60,
+        "total_score": 100,
+        "pass_score": 60,
+        "status": "finished",
+    }
+
+
+@pytest.mark.asyncio
+async def test_legacy_course_owner_without_assignment_can_manage_course(client, db: AsyncSession):
+    """历史课程只有 teacher_id 归属、没有 teacher_subjects 行时，归属教师仍可管理考试/题库。"""
+    owner = await _make_user(db, "teacher", "legacy_owner", "旧课程教师")
+    outsider = await _make_user(db, "teacher", "legacy_other", "其他教师")
+    course = Course(name="历史课程", teacher_id=owner.id)
+    db.add(course)
+    await db.commit()
+    await db.refresh(course)
+    exam = Exam(**_exam_payload(course.id))
+    db.add(exam)
+    await db.commit()
+    await db.refresh(exam)
+
+    # 确认没有 TeacherSubject 行（模拟 WP2 之前创建的课程）
+    assigned = (
+        await db.execute(
+            select(TeacherSubject).where(
+                TeacherSubject.teacher_id == owner.id,
+                TeacherSubject.subject_id == course.id,
+            )
+        )
+    ).scalar_one_or_none()
+    assert assigned is None
+    assert await can_teacher_manage_subject(db, owner.id, course.id) is True
+
+    stats = await client.get(
+        f"/api/statistics/exam/{exam.id}/questions", headers=_auth_header(owner)
+    )
+    assert stats.status_code == 200
+    bank = await client.get(
+        "/api/bank/questions", params={"course_id": course.id}, headers=_auth_header(owner)
+    )
+    assert bank.status_code == 200
+
+    # 非归属教师仍被拒绝
+    denied_stats = await client.get(
+        f"/api/statistics/exam/{exam.id}/questions", headers=_auth_header(outsider)
+    )
+    assert denied_stats.status_code == 403
+    denied_bank = await client.get(
+        "/api/bank/questions", params={"course_id": course.id}, headers=_auth_header(outsider)
+    )
+    assert denied_bank.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_delete_course_with_exams_returns_409(client, db: AsyncSession):
+    """课程下仍有考试时删除应返回 409，而不是触发外键 IntegrityError 变成 500。"""
+    teacher = await _make_user(db, "teacher", "course_del_t", "删除测试教师")
+    course = Course(name="有考试的课程", teacher_id=teacher.id)
+    db.add(course)
+    await db.commit()
+    await db.refresh(course)
+    exam = Exam(**_exam_payload(course.id, "占位考试"))
+    db.add(exam)
+    await db.commit()
+
+    resp = await client.delete(f"/api/courses/{course.id}", headers=_auth_header(teacher))
+    assert resp.status_code == 409
+    assert resp.json()["detail"] == "该课程下仍有考试，无法删除"
+
+    detail = await client.get(f"/api/courses/{course.id}", headers=_auth_header(teacher))
+    assert detail.status_code == 200
+    assert detail.json()["data"]["name"] == "有考试的课程"

@@ -54,7 +54,12 @@ const MyRecords = () => {
 
   const columns: ColumnsType<ExamRecord> = [
     { title: '考试名称', dataIndex: 'exam_title', key: 'exam_title' },
-    { title: '得分', dataIndex: 'score', key: 'score' },
+    {
+      title: '得分',
+      dataIndex: 'score',
+      key: 'score',
+      render: (v: number | null) => (v == null ? '待公布' : v),
+    },
     {
       title: '状态',
       dataIndex: 'status',

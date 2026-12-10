@@ -11,6 +11,7 @@ from app.models.user import User
 from app.redis_client import redis_client
 from app.services.exam_student_service import start_exam, get_paper, save_answers, submit_exam, get_my_records
 from app.services.anti_cheat_service import record_switch, get_switch_status
+from app.services.system_param_service import get_all_params
 from app.services.teacher_subject_service import can_teacher_manage_exam
 from app.utils.deps import get_current_user, require_role
 from app.utils.response import success_response, error_response
@@ -82,7 +83,22 @@ async def submit_exam_action(
     record, error = await submit_exam(db, exam_id, current_user.id, submitted_answers)
     if error:
         return error_response(message=error)
-    return success_response(data={"score": record.score})
+    params = await get_all_params(db)
+    visible = params["switch.show_objective_score"] == "true"
+    return success_response(data={"score": record.score if visible else None})
+
+def _auto_submit_data(record: ExamRecord, params: dict[str, str]) -> dict:
+    """自动交卷的幂等响应体：已提交记录在成绩隐藏开关下不回传分数。"""
+    hide_score = (
+        params["switch.show_objective_score"] != "true" and record.status == "submitted"
+    )
+    return {
+        "record_id": record.id,
+        "exam_id": record.exam_id,
+        "status": record.status,
+        "score": None if hide_score else record.score,
+    }
+
 
 @router.post("/api/exams/{exam_id}/auto-submit")
 async def auto_submit_action(
@@ -100,22 +116,21 @@ async def auto_submit_action(
     existing = result.scalar_one_or_none()
     if existing is None:
         raise HTTPException(status_code=404, detail="记录不存在")
+    # 单次请求只读一次参数，已交卷分支与交卷结果共用同一可见性判定
+    params = await get_all_params(db)
     if existing.status in ("submitted", "graded"):
-        return success_response(data={
-            "record_id": existing.id,
-            "exam_id": existing.exam_id,
-            "status": existing.status,
-            "score": existing.score,
-        })
+        return success_response(data=_auto_submit_data(existing, params))
+    # 先取出主键：submit_exam 抢占失败会 rollback 并 expire 实例，之后再访问会触发异步懒加载
+    record_id = existing.id
     record, error = await submit_exam(db, exam_id, current_user.id, None, force=True)
     if error:
+        # 并发下手动交卷/另一路自动交卷可能已抢占成功：重新读取状态，按幂等成功返回，
+        # 避免前端把「已提交，请勿重复提交」当成失败而无限重试
+        fresh = await db.get(ExamRecord, record_id, populate_existing=True)
+        if fresh is not None and fresh.status in ("submitted", "graded"):
+            return success_response(data=_auto_submit_data(fresh, params))
         return error_response(message=error)
-    return success_response(data={
-        "record_id": record.id,
-        "exam_id": record.exam_id,
-        "status": record.status,
-        "score": record.score,
-    })
+    return success_response(data=_auto_submit_data(record, params))
 
 @router.post("/api/records/{record_id}/force-submit")
 async def force_submit_action(

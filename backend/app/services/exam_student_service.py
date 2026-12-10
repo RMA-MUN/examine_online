@@ -12,6 +12,7 @@ from app.models.exam_record import ExamRecord
 from app.models.answer import Answer
 from app.redis_client import redis_client
 from app.services.ai_grading_service import enqueue_ai_grading_task
+from app.services.system_param_service import get_all_params
 
 # 判断题答案的各种合法写法统一归一化为"对"/"错"
 _JUDGE_ANSWER_MAP = {
@@ -138,6 +139,8 @@ async def start_exam(db: AsyncSession, exam_id: int, student_id: int):
 
 async def get_my_records(db: AsyncSession, student_id: int):
     """查询学生的考试记录列表（含考试标题），按开始时间倒序。"""
+    params = await get_all_params(db)
+    hide_score = params["switch.show_objective_score"] != "true"
     result = await db.execute(
         select(ExamRecord, Exam)
         .join(Exam, Exam.id == ExamRecord.exam_id)
@@ -150,7 +153,7 @@ async def get_my_records(db: AsyncSession, student_id: int):
             "id": r.id,
             "exam_id": r.exam_id,
             "exam_title": exam.title,
-            "score": r.score,
+            "score": None if hide_score and r.status == "submitted" else r.score,
             "status": r.status,
             "switch_count": r.switch_count,
             "start_time": r.start_time,
@@ -346,6 +349,10 @@ async def submit_exam(
     if not force and not _is_within_duration(exam, record):
         return None, "考试时间已到，无法交卷"
 
+    params = await get_all_params(db)
+    auto_objective = params["switch.auto_objective"] == "true"
+    ai_assist = params["switch.ai_assist"] == "true"
+
     # 原子抢占交卷权：并发双提交只有一个能成功，另一个在此被拒绝
     if not await _claim_submit(db, record.id):
         await db.rollback()
@@ -396,32 +403,40 @@ async def submit_exam(
         )
         
         if q.type in ["single", "multiple", "judge", "blank"]:
-            # 自动批改（对多选/判断题做容错归一化）
-            stu = _normalize_answer(q.type, student_answer)
-            ans = _normalize_answer(q.type, q.answer)
-            if stu and ans:
-                is_correct = stu == ans
-                answer.is_correct = is_correct
-                answer.score = q.score if is_correct else 0
-                total_score += answer.score
-            # 客观题默认标记为自动判分完成；填空题判错时保留 pending 送 AI 复核
-            answer.grading_source = "auto"
-            if q.type == "blank" and answer.is_correct is False:
+            if auto_objective:
+                # 自动批改（对多选/判断题做容错归一化）
+                stu = _normalize_answer(q.type, student_answer)
+                ans = _normalize_answer(q.type, q.answer)
+                if stu and ans:
+                    is_correct = stu == ans
+                    answer.is_correct = is_correct
+                    answer.score = q.score if is_correct else 0
+                    total_score += answer.score
+                # 客观题默认标记为自动判分完成；填空题判错时保留 pending 送 AI 复核
+                answer.grading_source = "auto"
+                if q.type == "blank" and answer.is_correct is False:
+                    answer.grading_source = "pending"
+            else:
                 answer.grading_source = "pending"
-        
+        elif q.type == "essay":
+            answer.grading_source = "pending"
+
         db.add(answer)
         await db.flush()
+        if (q.type in ["single", "multiple", "judge", "blank"] and not auto_objective) or q.type == "essay":
+            # Answer.score 定义了 Column(default=0)，INSERT 时 None 会被替换为 0，需在 flush 后显式置 None
+            answer.score = None
         if q.type == "essay":
-            # 简答题异步交给 AI 评分，批改完成后再重算总分
-            answer.grading_source = "pending"
-            await enqueue_ai_grading_task(db, answer.id)
-        elif q.type == "blank" and answer.is_correct is False:
+            if ai_assist:
+                # 简答题异步交给 AI 评分，批改完成后再重算总分
+                await enqueue_ai_grading_task(db, answer.id)
+        elif q.type == "blank" and answer.is_correct is False and ai_assist:
             # 填空题判错时送 AI 复核（容错大小写、空格等差异）
             await enqueue_ai_grading_task(db, answer.id)
-    
-    # 更新考试记录：总分此时只含客观题得分，主观题得分由后续批改叠加
+
+    # 更新考试记录：关闭自动判分时总分暂为 None，否则只含客观题得分，主观题得分由后续批改叠加
     record.submit_time = datetime.now()
-    record.score = total_score
+    record.score = total_score if auto_objective else None
     record.status = "submitted"
     
     await db.commit()

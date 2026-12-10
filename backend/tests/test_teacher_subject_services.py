@@ -9,6 +9,7 @@ from app.models.user import User
 from app.services.teacher_subject_service import (
     get_teacher_subjects, assign_subject_to_teacher,
     remove_subject_from_teacher, can_teacher_manage_exam,
+    can_teacher_manage_subject,
 )
 
 
@@ -53,7 +54,17 @@ async def test_assign_rejects_non_teacher(db: AsyncSession):
 
 @pytest.mark.asyncio
 async def test_remove_subject(db: AsyncSession):
-    teacher, course = await _make_teacher_and_course(db)
+    teacher = User(username="t_remove", password_hash="x", role="teacher", name="教师")
+    db.add(teacher)
+    await db.flush()
+    owner = User(username="t_remove_owner", password_hash="x", role="teacher", name="归属教师")
+    db.add(owner)
+    await db.flush()
+    # 用他人归属课程验证撤销分配：归属教师不会被 remove 影响
+    course = Course(name="他人课程", teacher_id=owner.id)
+    db.add(course)
+    await db.commit()
+    await db.refresh(course)
     await assign_subject_to_teacher(db, teacher.id, course.id)
     assert await remove_subject_from_teacher(db, teacher.id, course.id) is True
     assert await remove_subject_from_teacher(db, teacher.id, course.id) is False
@@ -62,14 +73,22 @@ async def test_remove_subject(db: AsyncSession):
 
 @pytest.mark.asyncio
 async def test_can_teacher_manage_exam(db: AsyncSession):
+    """归属教师直接放行；被授权教师通过 teacher_subjects 获得管理权。"""
     teacher, course = await _make_teacher_and_course(db)
+    assert await can_teacher_manage_subject(db, teacher.id, course.id) is True
+    owner = User(username="t_owner", password_hash="x", role="teacher", name="归属教师")
+    db.add(owner)
+    await db.flush()
+    other_course = Course(name="他人课程", teacher_id=owner.id)
+    db.add(other_course)
+    await db.flush()
     exam = Exam(
-        course_id=course.id, title="期中",
+        course_id=other_course.id, title="期中",
         start_time=datetime(2026, 8, 10, 10, 0, 0),
         end_time=datetime(2026, 8, 10, 12, 0, 0), duration=120,
     )
     db.add(exam)
     await db.commit()
     assert await can_teacher_manage_exam(db, teacher.id, exam.id) is False
-    await assign_subject_to_teacher(db, teacher.id, course.id)
+    await assign_subject_to_teacher(db, teacher.id, other_course.id)
     assert await can_teacher_manage_exam(db, teacher.id, exam.id) is True

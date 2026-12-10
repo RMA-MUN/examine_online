@@ -17,6 +17,7 @@ from app.models.exam import Exam
 from app.models.exam_record import ExamRecord
 from app.models.monitor_event import MonitorEvent
 from app.models.question import Question
+from app.models.system_param import SystemParam
 from app.models.user import User
 from app.services.anti_cheat_service import record_switch
 from app.utils.security import create_access_token
@@ -109,6 +110,51 @@ async def _seed(
     await db.refresh(record)
     await db.refresh(question)
     return exam, student, record, question
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("branch", ["normal", "force", "graded"])
+@pytest.mark.parametrize("visible", [True, False])
+async def test_switch_score_respects_visibility(
+    db: AsyncSession, monkeypatch, branch: str, visible: bool
+):
+    """切屏通道按 show_objective_score 隐藏 submitted 分数；graded 后恢复公布。"""
+    import app.services.anti_cheat_service as anti
+    import app.services.exam_student_service as student_svc
+
+    fake = FakeRedis()
+    monkeypatch.setattr(anti, "redis_client", fake, raising=False)
+    monkeypatch.setattr(student_svc, "redis_client", fake, raising=False)
+
+    prefix = f"vis_{branch}_{'on' if visible else 'off'}"
+    exam, student, record, question = await _seed(db, max_switch=1, username_prefix=prefix)
+    if not visible:
+        db.add(SystemParam(key="switch.show_objective_score", value="false"))
+        await db.commit()
+
+    if branch == "normal":
+        expected = 30
+        record.status = "submitted"
+        record.score = expected
+        await db.commit()
+    elif branch == "graded":
+        # 已评分记录即使隐藏开关关闭也必须公布分数（与 _auto_submit_data 一致）
+        expected = 88
+        record.status = "graded"
+        record.score = expected
+        await db.commit()
+    else:
+        expected = 5
+        fake.values[f"exam:autosave:{exam.id}:{student.id}"] = json.dumps(
+            {str(question.id): "A"}
+        )
+
+    data, error = await record_switch(db, exam.id, student.id)
+    assert error is None
+    if branch == "graded":
+        assert data["score"] == expected
+    else:
+        assert data["score"] == (expected if visible else None)
 
 
 @pytest.mark.asyncio

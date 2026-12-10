@@ -6,7 +6,7 @@ import {
   AuditOutlined,
 } from '@ant-design/icons';
 import { getRecordAnswers, gradeAnswer, finalizeRecord, retryAiGrading } from '../../../api/grading';
-import { shouldShowAiGrading } from '../../../utils/aiGrading';
+import { shouldShowAiGrading, canTriggerAiGrading } from '../../../utils/aiGrading';
 import { getQuestionTypeMeta } from '../../../constants/questionTypes';
 import PageCard from '../../../components/PageCard';
 import StatusTag from '../../../components/StatusTag';
@@ -88,14 +88,30 @@ const GradingDrawer = ({ record, open, onClose, onChanged }: GradingDrawerProps)
     }
   };
 
-  const handleRetryAiGrading = async (answerId: number) => {
+  const handleRetryAiGrading = async (answerId: number, isRetry = true) => {
     setSavingId(answerId);
     try {
       await retryAiGrading(answerId);
-      message.success('已重新提交 AI 评分');
+      setAnswers((prev) =>
+        prev.map((a) =>
+          a.id === answerId && a.ai_grading
+            ? {
+                ...a,
+                ai_grading: {
+                  ...a.ai_grading,
+                  grading_status: 'pending',
+                  last_error: null,
+                  has_ai_task: true,
+                },
+              }
+            : a
+        )
+      );
+      message.success(isRetry ? '已重新提交 AI 评分' : '已提交 AI 评分');
       onChanged?.();
-    } catch {
-      message.error('重新 AI 评分失败');
+    } catch (error) {
+      const detail = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      message.error(detail || (isRetry ? '重新 AI 评分失败' : 'AI 评分触发失败'));
     } finally {
       setSavingId(null);
     }
@@ -225,10 +241,7 @@ const GradingDrawer = ({ record, open, onClose, onChanged }: GradingDrawerProps)
                       key: 'ai-grading',
                       label: `AI 评分依据（${a.ai_grading.grading_source === 'teacher' ? '教师已复核' : a.ai_grading.grading_status}）`,
                       children: a.ai_grading.grading_status === 'failed' ? (
-                        <Space direction="vertical">
-                          <span>{a.ai_grading.last_error || 'AI 评分失败'}</span>
-                          <Button loading={savingId === a.id} onClick={() => handleRetryAiGrading(a.id)}>重新 AI 评分</Button>
-                        </Space>
+                        <span>{a.ai_grading.last_error || 'AI 评分失败'}</span>
                       ) : (
                         <Space direction="vertical" style={{ width: '100%' }}>
                           <span>AI 得分：{a.ai_grading.ai_score ?? '-'} / {a.question.score}</span>
@@ -269,6 +282,15 @@ const GradingDrawer = ({ record, open, onClose, onChanged }: GradingDrawerProps)
                   >
                     保存
                   </Button>
+                  {canTriggerAiGrading(a) && (
+                    <Button
+                      size="small"
+                      loading={savingId === a.id}
+                      onClick={() => handleRetryAiGrading(a.id, a.ai_grading.grading_status === 'failed')}
+                    >
+                      {a.ai_grading.grading_status === 'failed' ? '重新 AI 评分' : 'AI 评分'}
+                    </Button>
+                  )}
                 </Space>
                 <Input.TextArea
                   aria-label={`评语-${a.id}`}

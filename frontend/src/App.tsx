@@ -140,16 +140,16 @@ function App() {
             <Route path="/" element={<PrivateRoute><MingjianLayout /></PrivateRoute>}>
               <Route index element={<Navigate to="/dashboard" replace />} />
               <Route path="dashboard" element={<Dashboard />} />
-              <Route path="users" element={<UserManage />} />
-              <Route path="classes" element={<ClassManage />} />
-              <Route path="teacher-subjects" element={<TeacherSubjectManage />} />
+              <Route path="users" element={<RequireRole roles={['admin']}><UserManage /></RequireRole>} />
+              <Route path="classes" element={<RequireRole roles={['admin']}><ClassManage /></RequireRole>} />
+              <Route path="teacher-subjects" element={<RequireRole roles={['admin']}><TeacherSubjectManage /></RequireRole>} />
               <Route path="exams" element={<ExamsPage />} />
-              <Route path="exams/new" element={<ExamEdit />} />
-              <Route path="exams/:examId/edit" element={<ExamEdit />} />
+              <Route path="exams/new" element={<RequireRole roles={['teacher', 'admin']}><ExamEdit /></RequireRole>} />
+              <Route path="exams/:examId/edit" element={<RequireRole roles={['teacher', 'admin']}><ExamEdit /></RequireRole>} />
               <Route path="exams/:examId/take" element={<ExamTaking />} />
               <Route path="my-records" element={<MyRecords />} />
               <Route path="courses" element={<RequireRole roles={['teacher', 'admin']}><CourseManage /></RequireRole>} />
-              <Route path="grading" element={<Grading />} />
+              <Route path="grading" element={<RequireRole roles={['teacher', 'admin']}><Grading /></RequireRole>} />
               <Route path="proctoring" element={<RequireRole roles={['teacher', 'admin']}><Proctoring /></RequireRole>} />
               <Route path="question-bank" element={<RequireRole roles={['teacher', 'admin']}><QuestionBank /></RequireRole>} />
               <Route path="analytics" element={<RequireRole roles={['teacher', 'admin']}><Analytics /></RequireRole>} />

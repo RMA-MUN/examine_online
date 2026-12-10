@@ -11,6 +11,7 @@ from app.database import get_db
 from app.main import app
 from app.models.course import Course
 from app.models.exam import Exam
+from app.models.question import Question
 from app.models.user import User
 from app.services.teacher_subject_service import assign_subject_to_teacher
 from app.utils.security import create_access_token
@@ -158,3 +159,35 @@ async def test_from_bank_rejects_other_subject_item(client, db: AsyncSession):
         headers=_auth_header(teacher),
     )
     assert resp.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_owner_without_assignment_sees_course_in_default_bank_list(
+    client, db: AsyncSession
+):
+    """历史课程归属教师没有 TeacherSubject 行时，默认题库列表也应按归属放行。"""
+    teacher = User(username="bank_owner", password_hash="x", role="teacher", name="T")
+    db.add(teacher)
+    await db.flush()
+    course = Course(name="历史归属课", teacher_id=teacher.id)
+    db.add(course)
+    await db.flush()
+    bank = Question(
+        exam_id=None,
+        course_id=course.id,
+        is_bank=True,
+        type="single",
+        content="归属课程的题库题",
+        options='["A","B"]',
+        answer="A",
+        score=5,
+    )
+    db.add(bank)
+    await db.commit()
+    await db.refresh(bank)
+
+    resp = await client.get("/api/bank/questions", headers=_auth_header(teacher))
+    assert resp.status_code == 200
+    data = resp.json()["data"]
+    assert bank.id in [item["id"] for item in data["items"]]
+    assert data["total"] == 1

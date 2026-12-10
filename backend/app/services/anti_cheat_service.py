@@ -6,6 +6,7 @@ from app.redis_client import redis_client
 from app.models.exam import Exam
 from app.models.exam_record import ExamRecord
 from app.models.monitor_event import MonitorEvent
+from app.services.system_param_service import get_all_params
 
 async def incr_switch_count(exam_id: int, student_id: int, duration_minutes: int) -> int:
     """切屏计数的唯一写入入口：Redis INCR + 首写同步 TTL，返回最新计数值。
@@ -29,6 +30,13 @@ async def _force_submit(db: AsyncSession, exam: Exam, student_id: int):
     return record
 
 
+def _visible_score(record: ExamRecord, show_score: bool):
+    """成绩隐藏开关只作用于 submitted（待阅卷）记录；graded 后恢复公布。"""
+    if record.status == "submitted" and not show_score:
+        return None
+    return record.score
+
+
 async def register_switch(
     db: AsyncSession,
     exam: Exam,
@@ -40,6 +48,9 @@ async def register_switch(
 ) -> tuple[dict, MonitorEvent | None]:
     """登记一次切屏；先落库 switch_count 与事件，再在达上限时强制交卷。"""
     max_switch = exam.max_switch
+    # 每次调用只读一次成绩可见性，两个返回分支（已交卷早退 / 强交结果）共用
+    params = await get_all_params(db)
+    show_score = params["switch.show_objective_score"] == "true"
     if record is not None and record.status != "ongoing":
         return {
             "switch_count": record.switch_count or 0,
@@ -48,7 +59,7 @@ async def register_switch(
             "submitted": False,
             "forced_submit": False,
             "record_id": record.id,
-            "score": record.score,
+            "score": _visible_score(record, show_score),
         }, None
 
     count = await incr_switch_count(exam.id, student_id, exam.duration)
@@ -85,7 +96,7 @@ async def register_switch(
                 "submitted": True,
                 "forced_submit": True,
                 "record_id": submitted.id,
-                "score": submitted.score,
+                "score": _visible_score(submitted, show_score),
             })
 
     if event is not None:

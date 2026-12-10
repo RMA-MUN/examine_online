@@ -8,7 +8,7 @@ export interface ExamRecord {
   id: number;
   exam_id: number;
   student_id: number;
-  score: number;
+  score: number | null;
   status: RecordStatus;
   switch_count: number;
   start_time: string;

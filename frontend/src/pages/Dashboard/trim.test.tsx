@@ -12,6 +12,21 @@ vi.mock('../../api/statistics', () => ({
   getScoreExportOptions: vi.fn().mockResolvedValue({ data: { classes: [], courses: [] } }),
 }));
 
+vi.mock('../../api/params', () => ({
+  getEffectiveParams: vi.fn().mockResolvedValue({
+    data: {
+      'default.duration': '90',
+      'default.pass_score': '50',
+      'default.max_switch': '2',
+      'default.save_interval': '15',
+      'switch.show_objective_score': 'true',
+      'switch.show_answer': 'false',
+      'switch.auto_objective': 'true',
+      'switch.ai_assist': 'true',
+    },
+  }),
+}));
+
 vi.mock('../../utils/dashboardExport', () => ({
   downloadDashboardFile: vi.fn(),
 }));
@@ -51,6 +66,7 @@ it('三卡片保留且/proctoring链接受保留', async () => {
   expect(await screen.findByTestId('module-proctoring')).toBeInTheDocument();
   expect(screen.getByTestId('module-question-bank')).toBeInTheDocument();
   expect(screen.getByTestId('module-analytics')).toBeInTheDocument();
+  expect(screen.getAllByTestId(/module-/)).toHaveLength(5);
   expect(screen.getByRole('link', { name: '进入监控台' })).toHaveAttribute('href', '/proctoring');
 });
 

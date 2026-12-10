@@ -4,6 +4,7 @@ import { App, Modal } from 'antd';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import ExamTaking from './index';
 import * as examsApi from '../../../api/exams';
+import * as paramsApi from '../../../api/params';
 import { countAnswered } from './utils';
 import type { Paper } from '../../../types/record';
 import type { Exam } from '../../../types/exam';
@@ -59,6 +60,20 @@ beforeEach(() => {
   } as never);
   vi.spyOn(examsApi, 'autoSubmitExam').mockResolvedValue({
     code: 200, message: 'success', data: { record_id: 99, exam_id: 7, status: 'submitted', score: 0 },
+  } as never);
+  vi.spyOn(paramsApi, 'getEffectiveParams').mockResolvedValue({
+    code: 200,
+    message: 'success',
+    data: {
+      'default.duration': '120',
+      'default.pass_score': '60',
+      'default.save_interval': '15',
+      'default.max_switch': '3',
+      'switch.show_objective_score': 'true',
+      'switch.show_answer': 'false',
+      'switch.auto_objective': 'true',
+      'switch.ai_assist': 'true',
+    },
   } as never);
 });
 
@@ -421,4 +436,184 @@ test('考试已结束弹窗打开后倒计时归零不再触发自动交卷或�
   });
   expect(examsApi.autoSubmitExam).not.toHaveBeenCalled();
   expect(screen.queryByText('成绩记录页')).toBeNull();
+});
+
+test('按有效参数 default.save_interval 展示提示并触发自动保存', async () => {
+  vi.useFakeTimers();
+  renderTaking();
+
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  expect(screen.getByText('作答将每 15 秒自动保存')).toBeInTheDocument();
+  expect(screen.getByText(/答案每 15 秒自动保存/)).toBeInTheDocument();
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(14000);
+  });
+  expect(examsApi.saveAnswers).not.toHaveBeenCalled();
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1000);
+    await Promise.resolve();
+  });
+  expect(examsApi.saveAnswers).toHaveBeenCalledTimes(1);
+});
+
+test('自动保存间隔限幅到 [3, 300] 秒并在参数接口失败时回退 30 秒', async () => {
+  vi.spyOn(paramsApi, 'getEffectiveParams').mockResolvedValueOnce({
+    code: 200,
+    message: 'success',
+    data: {
+      'default.duration': '120',
+      'default.pass_score': '60',
+      'default.save_interval': '1',
+      'default.max_switch': '3',
+      'switch.show_objective_score': 'true',
+      'switch.show_answer': 'false',
+      'switch.auto_objective': 'true',
+      'switch.ai_assist': 'true',
+    },
+  } as never);
+  const first = renderTaking();
+  expect(await screen.findByText('作答将每 3 秒自动保存')).toBeInTheDocument();
+  first.unmount();
+
+  vi.spyOn(paramsApi, 'getEffectiveParams').mockResolvedValueOnce({
+    code: 200,
+    message: 'success',
+    data: {
+      'default.duration': '120',
+      'default.pass_score': '60',
+      'default.save_interval': '999',
+      'default.max_switch': '3',
+      'switch.show_objective_score': 'true',
+      'switch.show_answer': 'false',
+      'switch.auto_objective': 'true',
+      'switch.ai_assist': 'true',
+    },
+  } as never);
+  const second = renderTaking();
+  expect(await screen.findByText('作答将每 300 秒自动保存')).toBeInTheDocument();
+  second.unmount();
+
+  vi.spyOn(paramsApi, 'getEffectiveParams').mockRejectedValueOnce(new Error('network error'));
+  renderTaking();
+  expect(await screen.findByText('作答将每 30 秒自动保存')).toBeInTheDocument();
+});
+
+test('交卷返回 score 为 null 时提示成绩待公布并跳转成绩页', async () => {
+  vi.spyOn(examsApi, 'submitExam').mockResolvedValueOnce({
+    code: 200,
+    message: 'success',
+    data: { score: null },
+  } as never);
+  render(
+    <MemoryRouter initialEntries={['/exams/7/take']}>
+      <App>
+        <Routes>
+          <Route path="/exams/:examId/take" element={<ExamTaking />} />
+          <Route path="/my-records" element={<div>成绩记录页</div>} />
+        </Routes>
+      </App>
+    </MemoryRouter>
+  );
+
+  await screen.findByText('《数据结构与算法》期中考试');
+  fireEvent.click(screen.getByRole('button', { name: '交卷' }));
+  const okBtn = await screen.findByRole('button', { name: /^(确\s*定|OK)$/ });
+  fireEvent.click(okBtn);
+  expect(await screen.findByText('交卷成功，成绩待公布')).toBeInTheDocument();
+  expect(await screen.findByText('成绩记录页')).toBeInTheDocument();
+});
+
+test('交卷返回具体 score 时提示得分并跳转成绩页', async () => {
+  vi.spyOn(examsApi, 'submitExam').mockResolvedValueOnce({
+    code: 200,
+    message: 'success',
+    data: { score: 85 },
+  } as never);
+  render(
+    <MemoryRouter initialEntries={['/exams/7/take']}>
+      <App>
+        <Routes>
+          <Route path="/exams/:examId/take" element={<ExamTaking />} />
+          <Route path="/my-records" element={<div>成绩记录页</div>} />
+        </Routes>
+      </App>
+    </MemoryRouter>
+  );
+
+  await screen.findByText('《数据结构与算法》期中考试');
+  fireEvent.click(screen.getByRole('button', { name: '交卷' }));
+  const okBtn = await screen.findByRole('button', { name: /^(确\s*定|OK)$/ });
+  fireEvent.click(okBtn);
+  expect(await screen.findByText('交卷成功，得分：85')).toBeInTheDocument();
+  expect(await screen.findByText('成绩记录页')).toBeInTheDocument();
+});
+
+test('连续输入跨多个保存间隔仍按间隔保存最新答案', async () => {
+  vi.useFakeTimers();
+  renderTaking();
+
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  // 填空题不会自动跳题，便于持续改写同一题答案
+  fireEvent.click(screen.getByRole('button', { name: '第 3 题' }));
+  const input = screen.getByPlaceholderText('请输入答案');
+
+  for (let i = 0; i < 45; i += 1) {
+    fireEvent.change(input, { target: { value: `答案${i}` } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+  }
+
+  const calls = vi.mocked(examsApi.saveAnswers).mock.calls;
+  // 15s 保存间隔横跨 45s：稳定定时器应触发 3 次，而不是被连续输入一直重置
+  expect(calls).toHaveLength(3);
+  expect(calls[calls.length - 1][1]).toMatchObject({ 3: '答案44' });
+});
+
+test('试卷未加载时隐藏页不触发保存，加载后 flush 保存已加载答案', async () => {
+  let resolvePaper: (value: unknown) => void = () => {};
+  const pending = new Promise((resolve) => {
+    resolvePaper = resolve;
+  });
+  vi.mocked(examsApi.getPaper).mockReturnValue(pending as never);
+
+  try {
+    renderTaking();
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    // getPaper 仍未返回：flush 必须 no-op，不能用空 answers 覆盖服务端草稿
+    expect(examsApi.saveAnswers).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolvePaper({ code: 200, message: 'success', data: paper });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(await screen.findByText('《数据结构与算法》期中考试')).toBeInTheDocument();
+
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(examsApi.saveAnswers).toHaveBeenCalled());
+    const lastCall = vi.mocked(examsApi.saveAnswers).mock.calls.at(-1);
+    expect(lastCall?.[1]).toEqual({ 1: 'A' });
+    expect(lastCall?.[2]).toEqual([]);
+  } finally {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+  }
 });

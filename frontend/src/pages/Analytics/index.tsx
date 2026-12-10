@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { App, Button, Modal, Select } from 'antd';
+import { App, Button, Modal, Select, Tag } from 'antd';
 import { getExams } from '../../api/exams';
 import {
   buildExamReport,
@@ -37,9 +37,11 @@ interface KnowledgeStat {
 interface ClassStat {
   class_id: number | null;
   name: string;
-  avg: number;
-  pass_rate: number;
+  // 全未出分班级 avg/pass_rate 为 null（绝不伪造 0）；count 为已出分人数
+  avg: number | null;
+  pass_rate: number | null;
   count: number;
+  ungraded_count?: number;
 }
 
 interface BinStat {
@@ -57,6 +59,10 @@ interface AnalyticsData {
   items: QuestionStat[];
   knowledge: KnowledgeStat[];
   classes: ClassStat[];
+  // 仅在按班级筛选时由后端追加：被筛班级的对比数据（classes 仍是全量，供下拉使用）
+  classes_filtered?: ClassStat[];
+  // 当前筛选范围内的待出分记录数；>0 时页面提示「N 份待出分」
+  ungraded_count: number;
   bins: BinStat[];
   discrimination: DiscriminationStat[];
 }
@@ -72,6 +78,7 @@ function normalizeAnalytics(data: unknown): AnalyticsData {
       items: data as QuestionStat[],
       knowledge: [],
       classes: [],
+      ungraded_count: 0,
       bins: [],
       discrimination: [],
     };
@@ -81,6 +88,12 @@ function normalizeAnalytics(data: unknown): AnalyticsData {
     items: asArray<QuestionStat>(obj.items),
     knowledge: asArray<KnowledgeStat>(obj.knowledge),
     classes: asArray<ClassStat>(obj.classes),
+    classes_filtered:
+      obj.classes_filtered == null ? undefined : asArray<ClassStat>(obj.classes_filtered),
+    ungraded_count:
+      typeof obj.ungraded_count === 'number' && Number.isFinite(obj.ungraded_count)
+        ? obj.ungraded_count
+        : 0,
     bins: asArray<BinStat>(obj.bins),
     discrimination: asArray<DiscriminationStat>(obj.discrimination),
   };
@@ -130,14 +143,27 @@ const Analytics = () => {
       });
   }, [message]);
 
+  // 班级筛选映射为接口参数：全部 → 不传；未分班 → -1（后端按 class_id IS NULL）；其余 → 班级 id
+  const classIdParam =
+    classFilter === 'all'
+      ? undefined
+      : classFilter === UNASSIGNED_VALUE
+        ? -1
+        : Number(classFilter);
+
   // 真聚合：GET /api/statistics/exam/{id}/questions?include=knowledge,classes,bins,discrimination
+  // 带班级时整页（items/knowledge/bins/discrimination/classes_filtered）按该班级重算。
   useEffect(() => {
     if (examId == null) {
       setAnalytics(null);
       return;
     }
     setAnalyticsLoading(true);
-    getExamAnalytics(examId)
+    const req =
+      classIdParam !== undefined
+        ? getExamAnalytics(examId, classIdParam)
+        : getExamAnalytics(examId);
+    req
       .then((res) => {
         setAnalytics(normalizeAnalytics((res as { data?: unknown })?.data));
       })
@@ -148,11 +174,9 @@ const Analytics = () => {
       .finally(() => {
         setAnalyticsLoading(false);
       });
-  }, [examId, message]);
+  }, [examId, classIdParam, message]);
 
-  // 学生成绩分页支持 class_id（backend/app/services/analytics_service.py get_exam_student_scores）。
-  // 班级 filter 只作用于本节（KPI 参考人数）；bins/knowledge/items/classes 仍是全考试口径，
-  // 后端暂无按班级切分的聚合接口。
+  // 参考人数取自学生成绩分页（支持 class_id）；其余分区口径随整页班级筛选走上面的聚合接口。
   useEffect(() => {
     if (examId == null) {
       setScores(null);
@@ -183,8 +207,12 @@ const Analytics = () => {
   const items = analytics?.items ?? [];
   const knowledge = analytics?.knowledge ?? [];
   const classes = analytics?.classes ?? [];
+  // 图表按筛选口径展示：后端只在带 class_id 时返回 classes_filtered；下拉选项仍用全量 classes。
+  const classRows = analytics?.classes_filtered ?? analytics?.classes ?? [];
   const bins = analytics?.bins ?? [];
   const discrimination = analytics?.discrimination ?? [];
+  const ungradedCount = analytics?.ungraded_count ?? 0;
+  const classFiltered = classIdParam !== undefined;
 
   const total = scores?.total ?? 0;
   // 后端无全卷平均分接口：题目均分 = 各题 avg_score 等权均值，如实标注。
@@ -304,6 +332,11 @@ const Analytics = () => {
             {scores != null && <span className="meta">（共 {total} 人参考）</span>}
             {examTotal != null && examTotal > 100 && <span className="meta">仅显示前 100，共 {examTotal} 场考试</span>}
           </p>
+          {ungradedCount > 0 && (
+            <Tag color="warning" style={{ marginTop: 4 }}>
+              {ungradedCount} 份待出分
+            </Tag>
+          )}
         </div>
         <div className="toolbar">
           <Select
@@ -323,6 +356,11 @@ const Analytics = () => {
             onChange={setClassFilter}
             options={classOptions}
           />
+          {classFiltered && (
+            <span className="meta" id="export-scope-note">
+              当前已按班级筛选，导出与报告仍为全部班级
+            </span>
+          )}
           <Button loading={exporting} onClick={handleExport}>
             导出成绩单
           </Button>
@@ -357,10 +395,24 @@ const Analytics = () => {
             <span className="meta">共 {binsTotal} 人</span>
           </div>
           <div className="panel-body">
-            {bins.length === 0 ? (
+            {bins.length === 0 || binsTotal === 0 ? (
               <EmptyState
-                title={analyticsLoading ? '加载中...' : '暂无分数段数据'}
-                description="有学生成绩后会显示分布"
+                title={
+                  analyticsLoading
+                    ? '加载中...'
+                    : classFiltered
+                      ? '该班级暂无分数段数据'
+                      : '暂无分数段数据'
+                }
+                description={
+                  ungradedCount > 0
+                    ? classFiltered
+                      ? `该班级 ${ungradedCount} 份答卷待出分`
+                      : '成绩发布后会显示分布'
+                    : classFiltered
+                      ? '该班级暂无学生成绩'
+                      : '有学生成绩后会显示分布'
+                }
               />
             ) : (
               <>
@@ -395,10 +447,24 @@ const Analytics = () => {
             <span className="meta">人数 / 占比</span>
           </div>
           <div className="panel-body flush">
-            {bins.length === 0 ? (
+            {bins.length === 0 || binsTotal === 0 ? (
               <EmptyState
-                title={analyticsLoading ? '加载中...' : '暂无分数段数据'}
-                description="有学生成绩后会显示明细"
+                title={
+                  analyticsLoading
+                    ? '加载中...'
+                    : classFiltered
+                      ? '该班级暂无分数段数据'
+                      : '暂无分数段数据'
+                }
+                description={
+                  ungradedCount > 0
+                    ? classFiltered
+                      ? `该班级 ${ungradedCount} 份答卷待出分`
+                      : '成绩发布后会显示分布'
+                    : classFiltered
+                      ? '该班级暂无学生成绩'
+                      : '有学生成绩后会显示明细'
+                }
               />
             ) : (
               <table className="ds-table">
@@ -522,13 +588,14 @@ const Analytics = () => {
             <span className="meta">平均分 · 及格率</span>
           </div>
           <div className="panel-body stack-sm" style={{ gap: 14 }}>
-            {classes.length === 0 ? (
+            {classRows.length === 0 ? (
               <EmptyState
                 title={analyticsLoading ? '加载中...' : '暂无班级数据'}
                 description="学生分班后会显示班级对比"
               />
             ) : (
-              classes.map((c) => {
+              classRows.map((c) => {
+                const unscored = c.avg == null;
                 const avg = Number(c.avg) || 0;
                 const pass = Number(c.pass_rate) || 0;
                 return (
@@ -536,17 +603,20 @@ const Analytics = () => {
                     <div className="between" style={{ marginBottom: 6 }}>
                       <span style={{ fontSize: 13, fontWeight: 600 }}>{c.name}</span>
                       <span className="meta">
-                        {c.count} 人 · 及格率 {pass.toFixed(1)}%
+                        {c.count} 人 ·{' '}
+                        {unscored
+                          ? `${c.ungraded_count ?? 0} 人待出分`
+                          : `及格率 ${pass.toFixed(1)}%`}
                       </span>
                     </div>
                     <div className="hbar">
                       <div className="hbar-track">
                         <i
                           className="high"
-                          style={{ width: `${Math.min(100, Math.max(0, avg))}%` }}
+                          style={{ width: unscored ? '0%' : `${Math.min(100, Math.max(0, avg))}%` }}
                         />
                       </div>
-                      <span className="hbar-val">{avg.toFixed(1)}</span>
+                      <span className="hbar-val">{unscored ? '待出分' : avg.toFixed(1)}</span>
                     </div>
                   </div>
                 );
@@ -566,7 +636,7 @@ const Analytics = () => {
         confirmLoading={reportBusy}
         destroyOnClose
       >
-        <p className="mj-modal-sub">将按当前筛选条件生成报告，处理时间约 30 秒。</p>
+        <p className="mj-modal-sub">报告覆盖全部班级（当前班级筛选不改变报告范围），处理时间约 30 秒。</p>
         {REPORT_ITEMS.map((label, idx) => (
           <label className="check" key={label} style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
             <input

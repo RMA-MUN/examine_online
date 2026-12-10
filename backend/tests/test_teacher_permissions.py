@@ -38,9 +38,10 @@ async def _make_exam(db: AsyncSession, course_id: int, title="考试", **kw) -> 
 
 
 @pytest.mark.asyncio
-async def test_can_teacher_manage_subject_false_before_assignment(db: AsyncSession):
+async def test_can_teacher_manage_subject_owner_true_before_assignment(db: AsyncSession):
+    """归属教师即使没有 teacher_subjects 行也始终有权管理该课程。"""
     teacher, course = await _make_teacher_and_course(db)
-    assert await can_teacher_manage_subject(db, teacher.id, course.id) is False
+    assert await can_teacher_manage_subject(db, teacher.id, course.id) is True
 
 
 @pytest.mark.asyncio

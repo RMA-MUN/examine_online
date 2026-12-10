@@ -1,5 +1,5 @@
 import React from 'react';
-import { Avatar, Breadcrumb, Button, Dropdown, Input, Layout, Menu, Tooltip } from 'antd';
+import { Avatar, Breadcrumb, Button, Dropdown, Layout, Menu, Tooltip } from 'antd';
 import type { MenuProps } from 'antd';
 import {
   BarChartOutlined,
@@ -123,7 +123,6 @@ const MingjianLayout = () => {
         <Header className="mj-header">
           <Breadcrumb items={[{ title: '工作台' }, { title: currentLabel }]} />
           <div className="mj-header-right">
-            <Input.Search placeholder="搜索" style={{ width: 280 }} />
             <Tooltip title={mode === 'dark' ? '切换到亮色模式' : '切换到暗色模式'}>
               <Button
                 type="text"

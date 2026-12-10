@@ -8,6 +8,7 @@ from app.schemas.answer import GradeRequest
 from app.services.grading_service import get_exam_records, get_record_answers, grade_answer, finalize_record, get_exam_id_by_record, get_exam_id_by_answer, get_grading_stats
 from app.services.audit_service import log_action
 from app.services.ai_grading_service import retry_ai_grading_task
+from app.services.system_param_service import get_all_params
 from app.services.teacher_subject_service import can_teacher_manage_exam
 from app.utils.deps import get_current_user, require_role
 from app.utils.response import success_response, paginated_response
@@ -124,8 +125,13 @@ async def retry_ai_grading(
     await _ensure_answer_editable(db, answer_id)
     task = await retry_ai_grading_task(db, answer_id)
     if not task:
-        # 仅失败的 AI 评分任务允许重试，否则返回 409 冲突
-        raise HTTPException(status_code=409, detail="仅失败的 AI 评分任务可重试")
+        # 区分「任务已在排队/处理中」与「不支持或不允许重试的题目/状态」
+        existing_task = await db.scalar(
+            select(AiGradingTask).where(AiGradingTask.answer_id == answer_id)
+        )
+        if existing_task and existing_task.status in ("pending", "processing"):
+            raise HTTPException(status_code=409, detail="AI 评分任务已在排队或处理中，请稍后刷新")
+        raise HTTPException(status_code=409, detail="当前仅支持为待评分主观题/错填空题触发或重试失败任务")
     return success_response(data={"answer_id": answer_id, "status": task.status})
 
 @router.put("/api/records/{record_id}/finalize")
@@ -187,12 +193,23 @@ async def get_my_result(
     if record.status not in ("submitted", "graded"):
         raise HTTPException(status_code=403, detail="考试尚未提交")
     answers = await get_record_answers(db, record_id)
+    params = await get_all_params(db)
+    hide_score = params["switch.show_objective_score"] != "true"
+    hide_answer = params["switch.show_answer"] != "true"
     for answer in answers:
         # 对外隐藏 AI 评分内部错误信息，仅保留评分结果
         answer["ai_grading"].pop("last_error", None)
-        # 学生端不暴露评分要点（grading_rubric），教师端保持不变
+        # 学生端不暴露评分要点（grading_rubric），教师端保持不变；按参数控制标准答案与未终评得分可见性
         if isinstance(answer.get("question"), dict):
             answer["question"]["grading_rubric"] = None
+            if hide_answer:
+                answer["question"]["answer"] = None
+        if record.status == "submitted" and hide_score:
+            answer["score"] = None
+            answer["is_correct"] = None
+            if answer.get("ai_grading"):
+                answer["ai_grading"]["ai_score"] = None
+                answer["ai_grading"]["ai_feedback"] = None
     return success_response(data=answers)
 
 @router.get("/api/exams/{exam_id}/grading-stats")

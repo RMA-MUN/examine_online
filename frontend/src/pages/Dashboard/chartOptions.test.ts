@@ -263,3 +263,20 @@ test('admin class distribution option maps classes to student counts', () => {
   expect(option.xAxis.data).toEqual(['计科2401班']);
   expect(option.series[0].data).toEqual([2]);
 });
+
+test('student score option filters out records with null score and keeps tooltip aligned', () => {
+  const mixed = {
+    ...student,
+    recent_records: [
+      { id: 1, exam_id: 1, exam_title: '待公布考试', score: null, pass_score: 60, status: 'submitted' as const, submit_time: null },
+      { id: 2, exam_id: 2, exam_title: '期末考试', score: 82, pass_score: 60, status: 'graded' as const, submit_time: null },
+    ],
+  } as StudentDashboardData;
+  const option = buildStudentScoreOption(mixed) as any;
+  expect(option.xAxis.data).toEqual(['期末考试']);
+  expect(option.series[0].data).toEqual([82]);
+  expect(option.series[1].data).toEqual([60]);
+  const html = option.tooltip.formatter({ dataIndex: 0 });
+  expect(html).toContain('期末考试');
+  expect(html).toContain('得分：82');
+});
