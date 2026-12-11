@@ -502,14 +502,11 @@ INSERT IGNORE INTO system_params (`key`, `value`) VALUES
     ('default.duration', '120'),
     ('default.pass_score', '60'),
     ('default.save_interval', '15'),
-    ('default.grace_seconds', '60'),
     ('default.max_switch', '3'),
     ('switch.show_objective_score', 'true'),
     ('switch.show_answer', 'false'),
     ('switch.auto_objective', 'true'),
-    ('switch.ai_assist', 'true'),
-    ('switch.double_review_audit', 'true'),
-    ('switch.allow_appeal', 'true');
+    ('switch.ai_assist', 'true');
 
 -- 3.21 answers.teacher_comment 列
 SET @sql = IF(
@@ -532,6 +529,17 @@ SET @sql = IF(
 PREPARE statement FROM @sql;
 EXECUTE statement;
 DEALLOCATE PREPARE statement;
+
+-- 3.23 教师学科授权补缺失（历史课程只有 courses.teacher_id 归属，缺少 teacher_subjects 行）
+-- 幂等：已存在的授权不会被覆盖或重复插入，补齐后旧课程归属教师可继续管理课程/考试/题库
+INSERT IGNORE INTO teacher_subjects (teacher_id, subject_id)
+SELECT c.teacher_id, c.id
+FROM courses c
+WHERE c.teacher_id IS NOT NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM teacher_subjects ts
+      WHERE ts.teacher_id = c.teacher_id AND ts.subject_id = c.id
+  );
 
 -- ==== 演示数据（SEED） ====
 

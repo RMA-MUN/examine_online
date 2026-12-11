@@ -17,10 +17,12 @@ import {
 } from '@ant-design/icons';
 import { Link, useNavigate } from 'react-router-dom';
 import { exportScores, getDashboard, getScoreExportOptions } from '../../api/statistics';
+import { getEffectiveParams } from '../../api/params';
 import type { DashboardData } from '../../types/dashboard';
 import type { ScoreExportOptions } from '../../types/scoreExport';
 import dayjs from 'dayjs';
 import useAuthStore from '../../store/auth';
+import type { Role } from '../../store/navigation';
 import useThemeStore from '../../store/theme';
 import { getChartTheme } from '../../theme/chartTheme';
 import StatusTag from '../../components/StatusTag';
@@ -88,9 +90,44 @@ const Dashboard = () => {
   const [scoreCourseId, setScoreCourseId] = useState<number | undefined>();
   const [scoreExporting, setScoreExporting] = useState(false);
   const [newExamOpen, setNewExamOpen] = useState(false);
+  const [defaults, setDefaults] = useState({
+    duration: 120,
+    passScore: 60,
+    maxSwitch: 3,
+  });
   // 题库总数（教师/管理员）：静默获取，失败或学生身份时不展示该模块脚注
   const [bankTotal, setBankTotal] = useState<number | null>(null);
   const [examForm] = Form.useForm();
+
+  useEffect(() => {
+    const parseParam = (val: string | undefined, fallback: number, min = 0) => {
+      if (val == null || val.trim() === '') return fallback;
+      const n = Number(val);
+      return Number.isFinite(n) && n >= min ? n : fallback;
+    };
+    getEffectiveParams()
+      .then((res) => {
+        const p = res?.data;
+        if (!p) return;
+        setDefaults({
+          duration: parseParam(p['default.duration'], 120, 1),
+          passScore: parseParam(p['default.pass_score'], 60, 0),
+          maxSwitch: parseParam(p['default.max_switch'], 3, 0),
+        });
+      })
+      .catch(() => {
+        /* 使用本地默认值 */
+      });
+  }, []);
+
+  useEffect(() => {
+    if (!newExamOpen) return;
+    examForm.setFieldsValue({
+      duration: defaults.duration,
+      pass_score: defaults.passScore,
+      max_switch: defaults.maxSwitch,
+    });
+  }, [newExamOpen, defaults, examForm]);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -156,7 +193,8 @@ const Dashboard = () => {
     return <SkeletonGrid count={4} columns={2} />;
   }
 
-  const isStudent = data?.role === 'student';
+  const role: Role = data?.role ?? user?.role ?? 'student';
+  const isStudent = role === 'student';
   const isTeacher = data?.role === 'teacher';
 
   const openScoreExport = async () => {
@@ -208,16 +246,20 @@ const Dashboard = () => {
       : null;
   const modules: Array<{
     key: string; no: string; title: string; desc: string; foot: string | null;
-    icon: React.ReactNode; route: string;
+    icon: React.ReactNode; route: string; roles: Role[];
   }> = [
     {
       key: 'student-exam',
       no: '模块 01',
       title: '学生考试端',
       desc: '在线作答与答题卡导航，含倒计时、题目标记、自动保存与切屏记录。',
-      foot: `${kpi.online} 人在线 · ${runningExams.length} 场进行中`,
+      // 学生端后端刻意不返回在线人数/进行中考试，改展示真实可参加场次，避免假 0
+      foot: data?.role === 'student'
+        ? `${data.stats.available_exams} 场可参加`
+        : `${kpi.online} 人在线 · ${runningExams.length} 场进行中`,
       icon: <FileTextOutlined />,
       route: '/exams',
+      roles: ['student', 'teacher', 'admin'],
     },
     {
       key: 'teacher-grading',
@@ -227,6 +269,7 @@ const Dashboard = () => {
       foot: `待阅 ${kpi.pending} 份`,
       icon: <AuditOutlined />,
       route: '/grading',
+      roles: ['teacher', 'admin'],
     },
     {
       key: 'proctoring',
@@ -236,6 +279,7 @@ const Dashboard = () => {
       foot: `${kpi.alerts} 条待处理告警`,
       icon: <EyeOutlined />,
       route: '/proctoring',
+      roles: ['teacher', 'admin'],
     },
     {
       key: 'question-bank',
@@ -245,6 +289,7 @@ const Dashboard = () => {
       foot: bankTotal != null ? `题目 ${bankTotal.toLocaleString('en-US')} 道` : null,
       icon: <BookOutlined />,
       route: '/question-bank',
+      roles: ['teacher', 'admin'],
     },
     {
       key: 'analytics',
@@ -254,6 +299,7 @@ const Dashboard = () => {
       foot: `进行中 ${runningExams.length} 场`,
       icon: <BarChartOutlined />,
       route: '/analytics',
+      roles: ['teacher', 'admin'],
     },
     {
       key: 'admin',
@@ -263,8 +309,20 @@ const Dashboard = () => {
       foot: adminUserSum != null ? `账号 ${adminUserSum.toLocaleString('en-US')} 个 · 3 个角色` : null,
       icon: <SettingOutlined />,
       route: '/admin',
+      roles: ['admin'],
+    },
+    {
+      key: 'my-records',
+      no: '模块 07',
+      title: '我的成绩',
+      desc: '查看历史考试、成绩、AI 评分依据与教师评语。',
+      foot: null,
+      icon: <HistoryOutlined />,
+      route: '/my-records',
+      roles: ['student'],
     },
   ];
+  const visibleModules = modules.filter((m) => m.roles.includes(role));
 
   return (
     <div className="dashboard mj-overview">
@@ -283,140 +341,146 @@ const Dashboard = () => {
               成绩明细导出
             </Button>
           )}
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => setNewExamOpen(true)}
-          >
-            新建考试
-          </Button>
+          {!isStudent && (
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => setNewExamOpen(true)}
+            >
+              新建考试
+            </Button>
+          )}
         </div>
       </section>
 
-      <section className="kpi-grid" aria-label="关键指标">
-        <div className="kpi" data-testid="kpi-running">
-          <div className="label">进行中考试</div>
-          <div className="kpi-num">{kpi.running}</div>
-          <div className="kpi-foot"><span className="pill pill-ok"><i className="pill-dot" />正常</span>{kpi.upcoming != null ? ` ${kpi.upcoming} 场待开始` : ''}</div>
-        </div>
-        <div className="kpi" data-testid="kpi-online">
-          <div className="label">在线考生</div>
-          <div className="kpi-num">{kpi.online}</div>
-          <div className="kpi-foot">今日峰值 <span className="num">{kpi.peak}</span></div>
-        </div>
-        <div className="kpi" data-testid="kpi-pending">
-          <div className="label">待阅卷份数</div>
-          <div className="kpi-num">{kpi.pending}</div>
-          <div className="kpi-foot">预计 <span className="num">{kpi.eta}</span> 小时完成</div>
-        </div>
-        <div className="kpi" data-testid="kpi-alerts">
-          <div className="label">防作弊告警</div>
-          <div className="kpi-num">{kpi.alerts}</div>
-          <div className="kpi-foot"><span className="pill pill-warn"><i className="pill-dot" />待处理 {kpi.alerts}</span></div>
-        </div>
-      </section>
-
-      <section className="cols" aria-label="实时运行">
-        <div className="stack">
-          <div className="panel">
-            <div className="panel-head">
-              <span className="title-sm">进行中的考试</span>
-              <Link className="link" to="/proctoring">进入监控台</Link>
+      {!isStudent && (
+        <>
+          <section className="kpi-grid" aria-label="关键指标">
+            <div className="kpi" data-testid="kpi-running">
+              <div className="label">进行中考试</div>
+              <div className="kpi-num">{kpi.running}</div>
+              <div className="kpi-foot"><span className="pill pill-ok"><i className="pill-dot" />正常</span>{kpi.upcoming != null ? ` ${kpi.upcoming} 场待开始` : ''}</div>
             </div>
-            <div className="panel-body flush">
-              <table className="ds-table">
-                <thead>
-                  <tr>
-                    <th>考试</th><th>班级</th><th>时段</th><th style={{ width: 150 }}>进度</th><th className="cell-num">在线 / 应考</th><th>状态</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {runningExams.length === 0 ? (
-                    <tr>
-                      <td colSpan={6}>
-                        <EmptyState title="暂无进行中的考试" description="发布考试后会显示在这里" />
-                      </td>
-                    </tr>
-                  ) : (
-                    runningExams.map((exam) => {
-                      const meta = examStatusMeta[exam.status] ?? { cls: 'pill-neutral', text: exam.status };
-                      return (
-                        <tr key={exam.id}>
-                          <td><div className="cell-strong">{exam.title}</div><div className="meta">{exam.question_count} 题 · {exam.total_score} 分</div></td>
-                          <td>{exam.classes.length > 0 ? exam.classes.join('、') : '—'}</td>
-                          <td className="num">{dayjs(exam.start_time).format('MM-DD HH:mm')}–{dayjs(exam.end_time).format('HH:mm')}</td>
-                          <td>
-                            <div className="row" style={{ gap: 8 }}>
-                              <div className="bar grow"><i style={{ width: `${exam.progress}%` }} /></div>
-                              <span className="num meta">{exam.progress}%</span>
-                            </div>
+            <div className="kpi" data-testid="kpi-online">
+              <div className="label">在线考生</div>
+              <div className="kpi-num">{kpi.online}</div>
+              <div className="kpi-foot">今日峰值 <span className="num">{kpi.peak}</span></div>
+            </div>
+            <div className="kpi" data-testid="kpi-pending">
+              <div className="label">待阅卷份数</div>
+              <div className="kpi-num">{kpi.pending}</div>
+              <div className="kpi-foot">预计 <span className="num">{kpi.eta}</span> 小时完成</div>
+            </div>
+            <div className="kpi" data-testid="kpi-alerts">
+              <div className="label">防作弊告警</div>
+              <div className="kpi-num">{kpi.alerts}</div>
+              <div className="kpi-foot"><span className="pill pill-warn"><i className="pill-dot" />待处理 {kpi.alerts}</span></div>
+            </div>
+          </section>
+
+          <section className="cols" aria-label="实时运行">
+            <div className="stack">
+              <div className="panel">
+                <div className="panel-head">
+                  <span className="title-sm">进行中的考试</span>
+                  <Link className="link" to="/proctoring">进入监控台</Link>
+                </div>
+                <div className="panel-body flush">
+                  <table className="ds-table">
+                    <thead>
+                      <tr>
+                        <th>考试</th><th>班级</th><th>时段</th><th style={{ width: 150 }}>进度</th><th className="cell-num">在线 / 应考</th><th>状态</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {runningExams.length === 0 ? (
+                        <tr>
+                          <td colSpan={6}>
+                            <EmptyState title="暂无进行中的考试" description="发布考试后会显示在这里" />
                           </td>
-                          <td className="cell-num">{exam.online} / {exam.total}</td>
-                          <td><span className={`pill ${meta.cls}`}><i className="pill-dot" />{meta.text}</span></td>
                         </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div className="panel">
-            <div className="panel-head">
-              <span className="title-sm">阅卷进度</span>
-              <Link className="link" to="/grading">进入阅卷工作台</Link>
-            </div>
-            <div className="panel-body stack-sm">
-              {grading.length === 0 ? (
-                <EmptyState title="暂无阅卷进度" description="有进行中的考试后会显示在这里" />
-              ) : (
-                grading.map((item) => (
-                  <div key={item.exam_id}>
-                    <div className="between" style={{ marginBottom: 6 }}>
-                      <span style={{ fontSize: 13 }}>{item.exam_title}</span>
-                      <span className="num meta">{item.done.toLocaleString('en-US')} / {item.total.toLocaleString('en-US')}</span>
-                    </div>
-                    <div className="bar-thick"><i style={{ width: `${item.percent}%` }} /></div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="panel" style={{ maxHeight: '100%' }}>
-          <div className="panel-head">
-            <span className="title-sm">需要关注</span>
-            <span className="pill pill-warn"><i className="pill-dot" />{pendingAlerts} 条待处理</span>
-          </div>
-          <div className="panel-body flush">
-            {feed.length === 0 ? (
-              <EmptyState title="暂无动态" description="有考试动态后会显示在这里" />
-            ) : (
-              <div className="feed">
-                {feed.map((item) => (
-                  <div className="feed-item" key={`${item.title}-${item.meta}`}>
-                    <div className={`feed-ico ico-${item.level}`}>{feedIcon[item.level] ?? 'i'}</div>
-                    <div>
-                      <div className="feed-t">{item.title}</div>
-                      <div className="feed-m">{item.meta}</div>
-                    </div>
-                  </div>
-                ))}
+                      ) : (
+                        runningExams.map((exam) => {
+                          const meta = examStatusMeta[exam.status] ?? { cls: 'pill-neutral', text: exam.status };
+                          return (
+                            <tr key={exam.id}>
+                              <td><div className="cell-strong">{exam.title}</div><div className="meta">{exam.question_count} 题 · {exam.total_score} 分</div></td>
+                              <td>{exam.classes.length > 0 ? exam.classes.join('、') : '—'}</td>
+                              <td className="num">{dayjs(exam.start_time).format('MM-DD HH:mm')}–{dayjs(exam.end_time).format('HH:mm')}</td>
+                              <td>
+                                <div className="row" style={{ gap: 8 }}>
+                                  <div className="bar grow"><i style={{ width: `${exam.progress}%` }} /></div>
+                                  <span className="num meta">{exam.progress}%</span>
+                                </div>
+                              </td>
+                              <td className="cell-num">{exam.online} / {exam.total}</td>
+                              <td><span className={`pill ${meta.cls}`}><i className="pill-dot" />{meta.text}</span></td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            )}
-          </div>
-        </div>
-      </section>
+
+              <div className="panel">
+                <div className="panel-head">
+                  <span className="title-sm">阅卷进度</span>
+                  <Link className="link" to="/grading">进入阅卷工作台</Link>
+                </div>
+                <div className="panel-body stack-sm">
+                  {grading.length === 0 ? (
+                    <EmptyState title="暂无阅卷进度" description="有进行中的考试后会显示在这里" />
+                  ) : (
+                    grading.map((item) => (
+                      <div key={item.exam_id}>
+                        <div className="between" style={{ marginBottom: 6 }}>
+                          <span style={{ fontSize: 13 }}>{item.exam_title}</span>
+                          <span className="num meta">{item.done.toLocaleString('en-US')} / {item.total.toLocaleString('en-US')}</span>
+                        </div>
+                        <div className="bar-thick"><i style={{ width: `${item.percent}%` }} /></div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="panel" style={{ maxHeight: '100%' }}>
+              <div className="panel-head">
+                <span className="title-sm">需要关注</span>
+                <span className="pill pill-warn"><i className="pill-dot" />{pendingAlerts} 条待处理</span>
+              </div>
+              <div className="panel-body flush">
+                {feed.length === 0 ? (
+                  <EmptyState title="暂无动态" description="有考试动态后会显示在这里" />
+                ) : (
+                  <div className="feed">
+                    {feed.map((item) => (
+                      <div className="feed-item" key={`${item.title}-${item.meta}`}>
+                        <div className={`feed-ico ico-${item.level}`}>{feedIcon[item.level] ?? 'i'}</div>
+                        <div>
+                          <div className="feed-t">{item.title}</div>
+                          <div className="feed-m">{item.meta}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        </>
+      )}
 
       <section aria-label="功能模块">
         <div className="between" style={{ marginBottom: 12 }}>
           <h2 className="title-sm">功能模块</h2>
-          <span className="meta">6 个模块 · 桌面网页端</span>
+          <span className="meta">{visibleModules.length} 个模块 · 桌面网页端</span>
         </div>
         <div className="mod-grid">
-          {modules.map((mod) => (
+          {visibleModules.map((mod) => (
             <div
               key={mod.key}
               className="mod"
@@ -485,6 +549,16 @@ const Dashboard = () => {
                 <InputNumber min={10} step={10} style={{ width: '100%' }} />
               </Form.Item>
             </Col>
+            <Col span={12}>
+              <Form.Item label="及格分" name="pass_score">
+                <InputNumber min={0} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label="最大切屏次数" name="max_switch">
+                <InputNumber min={0} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
           </Row>
         </Form>
       </Modal>
@@ -527,7 +601,7 @@ const Dashboard = () => {
         </Space>
       </Modal>
 
-      {data && isStudent && (
+      {data?.role === 'student' && (
         <>
           <Row gutter={[16, 16]} className="dashboard-stats">
             <Col xs={12} md={6}>
@@ -566,8 +640,11 @@ const Dashboard = () => {
           <div className="dashboard-charts">
             <PageCard className="dashboard-section dashboard-chart-card">
               <h3 className="dashboard-section-title">最近成绩与及格线</h3>
-              {data.recent_records.length === 0 ? (
-                <EmptyState title="还没有考试记录" description="参加考试后成绩会显示在这里" />
+              {data.recent_records.every((r) => r.score == null) ? (
+                <EmptyState
+                  title={data.recent_records.length === 0 ? '还没有考试记录' : '暂无已公布成绩'}
+                  description={data.recent_records.length === 0 ? '参加考试后成绩会显示在这里' : '成绩公布后会显示在这里'}
+                />
               ) : (
                 <ChartBox>
                   {(width) => (
@@ -624,14 +701,31 @@ const Dashboard = () => {
             ) : (
               <div className="dashboard-list">
                 {data.recent_records.map((r) => (
-                  <div key={r.id} className="dashboard-list-item">
+                  <div
+                    key={r.id}
+                    className="dashboard-list-item"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => navigate('/my-records', { state: { recordId: r.id } })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        navigate('/my-records', { state: { recordId: r.id } });
+                      }
+                    }}
+                  >
                     <div>
                       <p className="dashboard-list-title">{r.exam_title}</p>
                       <p className="dashboard-list-meta">
-                        得分 {r.score} / 及格 {r.pass_score} · {r.submit_time ? dayjs(r.submit_time).toLocaleString() : ''}
+                        {r.score == null
+                          ? '成绩待公布'
+                          : `得分 ${r.score} / 及格 ${r.pass_score}`}
+                        {r.submit_time ? ` · ${dayjs(r.submit_time).toLocaleString()}` : ''}
                       </p>
                     </div>
-                    <StatusTag status={r.score >= r.pass_score ? 'passed' : 'failed'} />
+                    {r.score != null && (
+                      <StatusTag status={r.score >= r.pass_score ? 'passed' : 'failed'} />
+                    )}
                   </div>
                 ))}
               </div>

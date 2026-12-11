@@ -35,7 +35,9 @@ const ResultDrawer = ({ record, open, onClose }: ResultDrawerProps) => {
     fetchAnswers();
   }, [open, record, message]);
 
-  const totalEarned = answers.reduce((sum, a) => sum + (a.score ?? 0), 0);
+  // 成绩是否公布只看记录总分；逐题未批改不应把已发布的客观题小计藏掉
+  const hasHiddenScore = record?.score == null;
+  const hasPendingSubjective = answers.some((a) => a.score == null);
   const totalFull = answers.reduce((sum, a) => sum + (a.question?.score || 0), 0);
 
   return (
@@ -53,7 +55,14 @@ const ResultDrawer = ({ record, open, onClose }: ResultDrawerProps) => {
               <Descriptions.Item label="状态">
                 <StatusTag status={record.status} />
               </Descriptions.Item>
-              <Descriptions.Item label="得分">{totalEarned} / {totalFull}</Descriptions.Item>
+              <Descriptions.Item label="得分">
+                {hasHiddenScore ? '待公布' : `${record.score} / ${totalFull}`}
+                {!hasHiddenScore && hasPendingSubjective && (
+                  <span className="meta" style={{ marginLeft: 8 }}>
+                    主观题待批改
+                  </span>
+                )}
+              </Descriptions.Item>
               <Descriptions.Item label="提交时间" span={2}>
                 {record.submit_time ? new Date(record.submit_time).toLocaleString() : '-'}
               </Descriptions.Item>
@@ -74,18 +83,25 @@ const ResultDrawer = ({ record, open, onClose }: ResultDrawerProps) => {
                     ))}
                   </div>
                 )}
-                <p style={{ marginBottom: 4 }}>
-                  <strong>正确答案：</strong>{a.question?.answer || '（无）'}
-                </p>
+                {a.question?.answer && (
+                  <p style={{ marginBottom: 4 }}>
+                    <strong>正确答案：</strong>{a.question.answer}
+                  </p>
+                )}
                 <p style={{ marginBottom: 4 }}>
                   <strong>我的答案：</strong>{a.student_answer || '（未作答）'}
                 </p>
                 <p style={{ marginBottom: 0 }}>
-                  <strong>得分：</strong>{a.score ?? 0} / {a.question?.score}
+                  <strong>得分：</strong>{a.score == null ? '待公布' : `${a.score} / ${a.question?.score}`}
                   {a.is_correct === true && <Tag color="success" style={{ marginLeft: 8 }}>正确</Tag>}
                   {a.is_correct === false && <Tag color="error" style={{ marginLeft: 8 }}>错误</Tag>}
                 </p>
-                {shouldShowAiGrading(a) && (
+                {a.teacher_comment && (
+                  <p style={{ marginBottom: 0 }}>
+                    <strong>教师评语：</strong>{a.teacher_comment}
+                  </p>
+                )}
+                {a.score != null && shouldShowAiGrading(a) && (
                   <Collapse
                     size="small"
                     style={{ marginTop: 12 }}

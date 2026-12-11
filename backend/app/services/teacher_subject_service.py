@@ -2,7 +2,7 @@
 
 from typing import List
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.course import Course
@@ -12,11 +12,15 @@ from app.models.user import User
 
 
 async def get_teacher_subjects(db: AsyncSession, teacher_id: int) -> List[Course]:
-    """获取某教师负责管理的全部课程列表。"""
+    """获取某教师负责管理的全部课程列表：归属教师或被授权教师（与权限守卫同源）。"""
+    authorized = select(TeacherSubject.subject_id).where(
+        TeacherSubject.teacher_id == teacher_id
+    )
     result = await db.execute(
         select(Course)
-        .join(TeacherSubject, TeacherSubject.subject_id == Course.id)
-        .where(TeacherSubject.teacher_id == teacher_id)
+        .where(
+            or_(Course.teacher_id == teacher_id, Course.id.in_(authorized))
+        )
         .order_by(Course.id)
     )
     return list(result.scalars().all())
@@ -79,7 +83,16 @@ async def can_teacher_manage_exam(db: AsyncSession, teacher_id: int, exam_id: in
 
 
 async def can_teacher_manage_subject(db: AsyncSession, teacher_id: int, course_id: int) -> bool:
-    """判断教师是否有权管理某课程：存在分配记录即视为有权。"""
+    """判断教师是否有权管理某课程：课程归属教师或存在分配记录即视为有权。
+
+    历史课程可能只有 courses.teacher_id 归属而没有 teacher_subjects 行，
+    归属教师必须始终放行，避免旧课程创建者被权限校验挡在统计/阅卷/题库之外。
+    """
+    course = await db.get(Course, course_id)
+    if course is None:
+        return False
+    if course.teacher_id == teacher_id:
+        return True
     result = await db.execute(
         select(TeacherSubject).where(
             TeacherSubject.teacher_id == teacher_id,

@@ -8,18 +8,20 @@ import { ArrowLeftOutlined, PlusOutlined, DeleteOutlined, MinusCircleOutlined, S
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import dayjs from 'dayjs';
 import {
-  getExam, createExam, updateExam, getExamQuestions, createQuestion, deleteQuestion,
+  getExam, createExam, updateExam, getExamQuestions, createQuestion, updateQuestion, deleteQuestion,
 } from '../../../api/exams';
 import { getCourses } from '../../../api/courses';
 import { getClasses } from '../../../api/classes';
+import { getEffectiveParams } from '../../../api/params';
 import PageHeader from '../../../components/PageHeader';
 import ImportModal from '../../../components/ImportModal';
+import RubricEditor from '../../../components/RubricEditor';
 import { QUESTION_TYPE_META, QUESTION_TYPES, getQuestionTypeMeta } from '../../../constants/questionTypes';
 import type { ExamFormValues } from '../../../types/exam';
 import type { ExamInput, StudentOverride } from '../../../types/exam';
 import type { Course } from '../../../types/course';
 import type { Class } from '../../../types/class';
-import type { Question, QuestionType, QuestionFormValues, QuestionInput } from '../../../types/question';
+import type { Question, QuestionType, QuestionFormValues, QuestionInput, RubricItem } from '../../../types/question';
 
 const { TextArea } = Input;
 
@@ -37,6 +39,7 @@ const ExamEdit = () => {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
+  const [editingQuestion, setEditingQuestion] = useState<Question | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [courses, setCourses] = useState<Course[]>([]);
   const [classes, setClasses] = useState<Class[]>([]);
@@ -48,9 +51,11 @@ const ExamEdit = () => {
   // 已有的 include（额外指定考生）必须原样带上，否则每次保存都会被删掉
   const [keptIncludes, setKeptIncludes] = useState<StudentOverride[]>([]);
   const questionType = Form.useWatch<QuestionType>('type', questionForm);
+  const questionScore = Form.useWatch('score', questionForm) ?? 0;
 
   const fetchData = async () => {
     if (isNew) {
+      const paramsPromise = getEffectiveParams().catch(() => null);
       try {
         const [coursesRes, classesRes] = await Promise.all([
           getCourses({ page: 1, page_size: 100 }),
@@ -61,13 +66,33 @@ const ExamEdit = () => {
       } catch (error) {
         message.error('加载课程或班级列表失败');
       }
-      // 总览页「新建考试」弹窗经路由 state 透传的基础信息（name/duration/total），映射回填表单
-      const preset = (location.state ?? null) as { name?: string; duration?: number; total?: number } | null;
+      const params = await paramsPromise;
+      const defaults = params?.data;
+      const parseDefault = (val: string | undefined, fallback: number, min = 0) => {
+        if (val == null || val.trim() === '') return fallback;
+        const n = Number(val);
+        return Number.isFinite(n) && n >= min ? n : fallback;
+      };
+      examForm.setFieldsValue({
+        duration: parseDefault(defaults?.['default.duration'], 120, 1),
+        pass_score: parseDefault(defaults?.['default.pass_score'], 60, 0),
+        max_switch: parseDefault(defaults?.['default.max_switch'], 3, 0),
+      });
+      // 总览页「新建考试」弹窗经路由 state 透传的基础信息，覆盖系统默认值
+      const preset = (location.state ?? null) as {
+        name?: string;
+        duration?: number;
+        total?: number;
+        pass_score?: number;
+        max_switch?: number;
+      } | null;
       if (preset) {
         examForm.setFieldsValue({
           ...(preset.name ? { title: preset.name } : {}),
-          ...(preset.duration ? { duration: preset.duration } : {}),
-          ...(preset.total ? { total_score: preset.total } : {}),
+          ...(preset.duration != null ? { duration: preset.duration } : {}),
+          ...(preset.total != null ? { total_score: preset.total } : {}),
+          ...(preset.pass_score != null ? { pass_score: preset.pass_score } : {}),
+          ...(preset.max_switch != null ? { max_switch: preset.max_switch } : {}),
         });
       }
       return;
@@ -165,30 +190,63 @@ const ExamEdit = () => {
     }
   };
 
-  const openAddModal = () => {
+  const openQuestionModal = (question?: Question) => {
+    setEditingQuestion(question ?? null);
     questionForm.resetFields();
-    questionForm.setFieldsValue({ type: 'single', score: 5, options: ['', '', '', ''] });
+    if (question) {
+      questionForm.setFieldsValue({
+        type: question.type,
+        content: question.content,
+        answer: question.answer ?? '',
+        score: question.score,
+        options: question.options ?? [],
+        grading_rubric: question.grading_rubric ?? [],
+      });
+    } else {
+      questionForm.setFieldsValue({
+        type: 'single',
+        score: 5,
+        options: ['', '', '', ''],
+        grading_rubric: [],
+      });
+    }
     setModalVisible(true);
   };
 
-  const handleAddQuestion = async () => {
+  const handleSaveQuestion = async () => {
     try {
       const values = await questionForm.validateFields();
       setSubmitting(true);
       const payload: QuestionInput = {
         type: values.type,
         content: values.content,
-        answer: values.answer,
+        answer: values.answer || null,
         score: values.score,
-        sort_order: questionTotal + 1,
+        sort_order: editingQuestion?.sort_order ?? questionTotal + 1,
         options: ['single', 'multiple'].includes(values.type) ? (values.options || []) : null,
+        grading_rubric:
+          values.type === 'essay' && (values.grading_rubric?.length ?? 0) > 0
+            ? values.grading_rubric
+            : null,
       };
-      await createQuestion(Number(examId), payload);
-      message.success('添加题目成功');
+      if (editingQuestion) {
+        await updateQuestion(editingQuestion.id, payload);
+        message.success('更新题目成功');
+      } else {
+        await createQuestion(Number(examId), payload);
+        message.success('添加题目成功');
+      }
       setModalVisible(false);
       fetchData();
     } catch (error) {
-      message.error('添加题目失败');
+      if ((error as { errorFields?: unknown })?.errorFields) return;
+      const rawDetail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      const detail = typeof rawDetail === 'string'
+        ? rawDetail
+        : Array.isArray(rawDetail)
+          ? rawDetail.map((d) => (d as { msg?: string })?.msg).filter(Boolean).join('；')
+          : '';
+      message.error(detail || (editingQuestion ? '更新题目失败' : '添加题目失败'));
     } finally {
       setSubmitting(false);
     }
@@ -221,9 +279,12 @@ const ExamEdit = () => {
     {
       title: '操作',
       key: 'action',
-      width: 90,
+      width: 150,
       render: (_, record) => (
-        <Space>
+        <Space size={4}>
+          <Button type="link" onClick={() => openQuestionModal(record)}>
+            编辑
+          </Button>
           <Popconfirm title="确认删除该题目？" onConfirm={() => handleDeleteQuestion(record.id)}>
             <Button type="link" danger icon={<DeleteOutlined />}>
               删除
@@ -345,7 +406,7 @@ const ExamEdit = () => {
               <Button icon={<UploadOutlined />} onClick={() => setImportModalVisible(true)}>
                 导入题目
               </Button>
-              <Button type="primary" icon={<PlusOutlined />} onClick={openAddModal}>
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => openQuestionModal()}>
                 添加题目
               </Button>
             </Space>
@@ -368,9 +429,11 @@ const ExamEdit = () => {
       )}
 
       <Modal
-        title="添加题目"
+        title={editingQuestion ? '编辑题目' : '添加题目'}
         open={modalVisible}
-        onOk={handleAddQuestion}
+        okText={editingQuestion ? '保存' : '添加'}
+        destroyOnHidden
+        onOk={() => void handleSaveQuestion()}
         onCancel={() => setModalVisible(false)}
         confirmLoading={submitting}
         width={640}
@@ -437,8 +500,39 @@ const ExamEdit = () => {
               </Select>
             </Form.Item>
           ) : (
-            <Form.Item name="answer" label="参考答案" rules={[{ required: true, message: '请输入参考答案' }]}>
+            <Form.Item
+              name="answer"
+              label="参考答案"
+              rules={[{ required: questionType !== 'essay', message: '请输入参考答案' }]}
+            >
               <TextArea rows={2} placeholder="客观题填选项（如 A 或 A,B），主观题填参考答案" />
+            </Form.Item>
+          )}
+
+          {questionType === 'essay' && (
+            <Form.Item
+              name="grading_rubric"
+              label="评分要点"
+              rules={[({ getFieldValue }) => ({
+                validator(_, value: RubricItem[] | undefined) {
+                  const list = value ?? [];
+                  if (list.length === 0) return Promise.resolve();
+                  if (list.some((item) => !item?.criterion_id?.trim() || !item?.criterion?.trim())) {
+                    return Promise.reject(new Error('评分要点标识和描述不能为空'));
+                  }
+                  const ids = list.map((item) => item.criterion_id.trim());
+                  if (new Set(ids).size !== ids.length) {
+                    return Promise.reject(new Error('评分要点标识不能重复'));
+                  }
+                  const total = list.reduce((sum, item) => sum + (Number(item?.points) || 0), 0);
+                  if (total !== getFieldValue('score')) {
+                    return Promise.reject(new Error('评分要点总分必须等于题目分值'));
+                  }
+                  return Promise.resolve();
+                },
+              })]}
+            >
+              <RubricEditor fullScore={questionScore} />
             </Form.Item>
           )}
         </Form>

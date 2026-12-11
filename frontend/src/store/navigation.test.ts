@@ -11,7 +11,23 @@ describe('navigation', () => {
     expect(keys).not.toContain('question-bank');
     expect(keys).not.toContain('admin');
   });
-  it('admin 全见', () => {
-    expect(filterByRole(NAV_ITEMS, 'admin').length).toBe(NAV_ITEMS.length);
+  it('admin 看到除学生专属项外的全部菜单', () => {
+    const adminKeys = filterByRole(NAV_ITEMS, 'admin').map((i) => i.key);
+    const expected = NAV_ITEMS.filter((i) => i.roles.includes('admin')).map((i) => i.key);
+    expect(adminKeys).toEqual(expected);
+    expect(adminKeys).not.toContain('my-records');
+  });
+
+  it('学生能看到我的成绩，教师不能', () => {
+    const studentKeys = filterByRole(NAV_ITEMS, 'student').map((i) => i.key);
+    const teacherKeys = filterByRole(NAV_ITEMS, 'teacher').map((i) => i.key);
+    expect(studentKeys).toContain('my-records');
+    expect(teacherKeys).not.toContain('my-records');
+  });
+
+  it('教师与管理员能看到课程管理，学生不能', () => {
+    expect(filterByRole(NAV_ITEMS, 'teacher').map((i) => i.key)).toContain('courses');
+    expect(filterByRole(NAV_ITEMS, 'admin').map((i) => i.key)).toContain('courses');
+    expect(filterByRole(NAV_ITEMS, 'student').map((i) => i.key)).not.toContain('courses');
   });
 });

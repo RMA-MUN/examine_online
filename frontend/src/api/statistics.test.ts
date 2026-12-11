@@ -1,6 +1,6 @@
 import type { Mock, MockedFunction } from 'vitest';
 import axios from './axios';
-import { exportScores, getScoreExportOptions } from './statistics';
+import { exportScores, getExamAnalytics, getScoreExportOptions } from './statistics';
 
 vi.mock('./axios', () => ({
   __esModule: true,
@@ -78,5 +78,38 @@ describe('Task5 全屏公告接线', () => {
     await getAnnouncements(7);
 
     expect(mockGet).toHaveBeenCalledWith('/api/exams/7/announcements');
+  });
+});
+
+describe('分析页班级筛选接线', () => {
+  beforeEach(() => {
+    mockGet.mockClear();
+  });
+
+  it('不传班级时请求不带 class_id', async () => {
+    mockGet.mockResolvedValue({ data: {} });
+
+    await getExamAnalytics(7);
+
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    const [url, config] = mockGet.mock.calls[0] as [string, { params: Record<string, unknown> }];
+    expect(url).toBe('/api/statistics/exam/7/questions');
+    expect(config.params).toEqual({ include: 'knowledge,classes,bins,discrimination' });
+    // 默认路径必须真的不带该键，而不是带 undefined
+    expect('class_id' in config.params).toBe(false);
+  });
+
+  it('传班级时带 class_id（含未分班 -1）', async () => {
+    mockGet.mockResolvedValue({ data: {} });
+
+    await getExamAnalytics(7, -1);
+    expect(mockGet).toHaveBeenLastCalledWith('/api/statistics/exam/7/questions', {
+      params: { include: 'knowledge,classes,bins,discrimination', class_id: -1 },
+    });
+
+    await getExamAnalytics(7, 3);
+    expect(mockGet).toHaveBeenLastCalledWith('/api/statistics/exam/7/questions', {
+      params: { include: 'knowledge,classes,bins,discrimination', class_id: 3 },
+    });
   });
 });

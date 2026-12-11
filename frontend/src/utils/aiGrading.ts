@@ -23,3 +23,10 @@ export const shouldShowAiGrading = (a: Answer): a is AnswerWithAiGrading => {
     ai.grading_status === 'failed'
   );
 };
+
+// 允许教师手动触发/重试 AI 评分：失败任务可重评，或关闭 AI 辅助时留下的待评分主观题/错填空题可补评（已入队任务不重复触发）
+export const canTriggerAiGrading = (a: Answer): a is AnswerWithAiGrading => {
+  if (!shouldShowAiGrading(a)) return false;
+  const ai = a.ai_grading;
+  return ai.grading_status === 'failed' || (ai.grading_status === 'pending' && ai.ai_score == null && ai.has_ai_task !== true);
+};

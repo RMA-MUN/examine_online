@@ -11,6 +11,8 @@ from app.models.answer import Answer
 from app.models.class_ import SchoolClass
 from app.models.exam_class import ExamClass
 from app.models.question import Question
+from app.services.exam_service import is_student_eligible
+from app.services.system_param_service import get_all_params
 
 async def get_exam_statistics(db: AsyncSession, exam_id: int):
     """统计某场考试的整体成绩：人数、平均分、最高/最低分、及格率与分数分布。
@@ -25,11 +27,12 @@ async def get_exam_statistics(db: AsyncSession, exam_id: int):
     if not records:
         return None
     
-    # 计算统计数据
-    scores = [r.score for r in records]
+    # 计算统计数据（关闭自动判分时未出分记录 score 为 None，不计入均值/最值/分布）
+    scores = [r.score for r in records if r.score is not None]
     total_students = len(records)
-    # 防止除零：无记录时平均分取 0（此处 records 非空，仍保留兜底）
-    avg_score = sum(scores) / total_students if total_students > 0 else 0
+    scored_count = len(scores)
+    # 防止除零：无已出分记录时平均分取 0
+    avg_score = sum(scores) / scored_count if scored_count > 0 else 0
     
     # 及格线以 Exam.pass_score 为准（唯一行为变更：删 Σ*0.6 推导）
     exam_result = await db.execute(select(Exam.pass_score).where(Exam.id == exam_id))
@@ -39,7 +42,7 @@ async def get_exam_statistics(db: AsyncSession, exam_id: int):
     
     # 及格判定使用 >=，恰好等于及格线也算及格
     pass_count = sum(1 for s in scores if s >= pass_score)
-    pass_rate = (pass_count / total_students * 100) if total_students > 0 else 0
+    pass_rate = (pass_count / scored_count * 100) if scored_count > 0 else 0
     
     # 分数分布
     distribution = {
@@ -66,8 +69,8 @@ async def get_exam_statistics(db: AsyncSession, exam_id: int):
     return {
         "total_students": total_students,
         "avg_score": round(avg_score, 2),
-        "max_score": max(scores),
-        "min_score": min(scores),
+        "max_score": max(scores) if scores else 0,
+        "min_score": min(scores) if scores else 0,
         "pass_rate": round(pass_rate, 2),
         "distribution": distribution
     }
@@ -260,13 +263,21 @@ async def get_dashboard_data(db: AsyncSession, user: User) -> dict:
     now = datetime.now()
 
     if user.role == "student":
-        # 可参加的考试：状态为已发布/进行中且未到截止时间
+        params = await get_all_params(db)
+        hide_score = params["switch.show_objective_score"] != "true"
+        visible_statuses = ("graded",) if hide_score else ("submitted", "graded")
+
+        # 可参加的考试：状态为已发布/进行中、未到截止时间，且学生具备参考资格
         exam_result = await db.execute(
             select(Exam)
             .where(Exam.status.in_(["published", "ongoing"]), Exam.end_time > now)
             .order_by(Exam.start_time.asc())
         )
-        available = exam_result.scalars().all()
+        candidates = exam_result.scalars().all()
+        available = []
+        for exam in candidates:
+            if await is_student_eligible(db, exam.id, user.id):
+                available.append(exam)
         available_exams = len(available)
 
         record_result = await db.execute(
@@ -275,8 +286,8 @@ async def get_dashboard_data(db: AsyncSession, user: User) -> dict:
         records = record_result.scalars().all()
         my_exam_count = len(records)
 
-        # 平均分只统计已有成绩（已提交/已批改）的记录
-        graded = [r for r in records if r.status in ("submitted", "graded") and r.score is not None]
+        # 平均分只统计成绩已对学生可见的记录（隐藏未终评客观分时仅计 graded）
+        graded = [r for r in records if r.status in visible_statuses and r.score is not None]
         avg_score = round(sum(r.score for r in graded) / len(graded), 2) if graded else 0
 
         # 及格率按每场考试自己的及格线（Exam.pass_score）判定
@@ -285,7 +296,7 @@ async def get_dashboard_data(db: AsyncSession, user: User) -> dict:
             .join(Exam, Exam.id == ExamRecord.exam_id)
             .where(ExamRecord.student_id == user.id, ExamRecord.status.in_(["submitted", "graded"]))
         )
-        pass_rows = pass_result.all()
+        pass_rows = [row for row in pass_result.all() if row[0].status in visible_statuses]
         passed = sum(1 for r, p in pass_rows if r.score is not None and r.score >= p)
         pass_rate = round(passed / len(pass_rows) * 100, 2) if pass_rows else 0
 
@@ -323,13 +334,13 @@ async def get_dashboard_data(db: AsyncSession, user: User) -> dict:
                 "id": r.id,
                 "exam_id": r.exam_id,
                 "exam_title": t_result.scalar_one_or_none() or "",
-                "score": r.score,
+                "score": None if hide_score and r.status == "submitted" else r.score,
                 "pass_score": p,
                 "status": r.status,
                 "submit_time": r.submit_time,
             })
 
-        ext = await _get_overview_extension(db)
+        # 学生总览不暴露全局运行数据：只返回学生自身维度，运行区字段置空
         return {
             "role": user.role,
             "stats": {
@@ -340,7 +351,14 @@ async def get_dashboard_data(db: AsyncSession, user: User) -> dict:
             },
             "upcoming_exams": upcoming,
             "recent_records": recent,
-            **ext,
+            "online": 0,
+            "peak": 0,
+            "pending": 0,
+            "eta": 0,
+            "alerts": 0,
+            "running_exams": [],
+            "grading_progress": [],
+            "feed": [],
         }
 
     if user.role == "teacher":

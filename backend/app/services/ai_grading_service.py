@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.ai_grading_task import AiGradingTask
 from app.models.answer import Answer
 from app.models.exam_record import ExamRecord
+from app.models.question import Question
 from app.schemas.ai_grading import AiGradingResult
 from app.schemas.question import RubricItem
 
@@ -216,12 +217,33 @@ async def fail_ai_grading_task(
 
 
 async def retry_ai_grading_task(db: AsyncSession, answer_id: int) -> AiGradingTask | None:
-    """手动重试已失败的评分任务，将其重新置为待处理。
+    """手动重试失败任务，或为关闭 AI 辅助时留下的待评分主观题/错填空题补建任务。
 
-    :return: 重试成功返回任务对象；无失败任务时返回 None
+    :return: 重试/补建成功返回任务对象；任务已存在且非失败或题目不符合条件时返回 None
     """
     task = await db.scalar(select(AiGradingTask).where(AiGradingTask.answer_id == answer_id).with_for_update())
-    if not task or task.status != "failed":
+    if task is None:
+        row = (
+            await db.execute(
+                select(Answer, Question)
+                .join(Question, Answer.question_id == Question.id)
+                .where(Answer.id == answer_id)
+            )
+        ).first()
+        if not row:
+            return None
+        answer, question = row
+        eligible = (
+            answer.grading_source == "pending"
+            and (question.type == "essay" or (question.type == "blank" and answer.is_correct is False))
+        )
+        if not eligible:
+            return None
+        task = await enqueue_ai_grading_task(db, answer_id)
+        await db.commit()
+        await db.refresh(task)
+        return task
+    if task.status != "failed":
         return None
     task.status = "pending"
     task.available_at = datetime.now()

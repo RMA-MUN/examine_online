@@ -5,33 +5,29 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.models.system_param import SystemParam
 
-ALLOWED_PARAM_KEYS = frozenset({
-    "default.duration", "default.pass_score", "default.save_interval",
-    "default.grace_seconds", "default.max_switch",
-    "switch.show_objective_score", "switch.show_answer", "switch.auto_objective",
-    "switch.ai_assist", "switch.double_review_audit", "switch.allow_appeal",
-})
-
 # 出厂默认值：与前端管理页表单初值保持一致，「恢复默认」以此为唯一契约来源
 DEFAULT_PARAMS: dict[str, str] = {
     "default.duration": "120",
     "default.pass_score": "60",
     "default.save_interval": "15",
-    "default.grace_seconds": "60",
     "default.max_switch": "3",
     "switch.show_objective_score": "true",
     "switch.show_answer": "false",
     "switch.auto_objective": "true",
     "switch.ai_assist": "true",
-    "switch.double_review_audit": "true",
-    "switch.allow_appeal": "true",
 }
+
+# 白名单由默认值派生，新增参数只改 DEFAULT_PARAMS 一处
+ALLOWED_PARAM_KEYS = frozenset(DEFAULT_PARAMS)
 
 
 async def get_all_params(db: AsyncSession) -> dict[str, str]:
-    """返回全部参数的 {key: value} 映射。"""
-    result = await db.execute(select(SystemParam))
-    return {p.key: p.value for p in result.scalars().all()}
+    """返回白名单内参数的最终值：库中值优先，缺失补默认值。"""
+    result = await db.execute(
+        select(SystemParam).where(SystemParam.key.in_(ALLOWED_PARAM_KEYS))
+    )
+    stored = {p.key: p.value for p in result.scalars().all()}
+    return {key: stored.get(key, DEFAULT_PARAMS[key]) for key in DEFAULT_PARAMS}
 
 
 async def upsert_params(db: AsyncSession, items: dict[str, str], updated_by: int) -> dict[str, str]:

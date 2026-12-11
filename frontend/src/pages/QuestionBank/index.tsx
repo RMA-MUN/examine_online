@@ -1,9 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { App, Button, Col, Divider, Form, Input, InputNumber, Modal, Row, Select } from 'antd';
+import { App, Button, Col, Divider, Form, Input, InputNumber, Modal, Popconfirm, Row, Select } from 'antd';
 import { MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
 import axios from '../../api/axios';
-import { generatePaperFromBasket, getExams, importBankFile } from '../../api/exams';
+import { getCourses } from '../../api/courses';
+import { deleteQuestion, generatePaperFromBasket, getExams, importBankFile } from '../../api/exams';
+import RubricEditor from '../../components/RubricEditor';
 import type { ApiResponse, Paginated } from '../../types/api';
+import type { Course } from '../../types/course';
+import type { RubricItem } from '../../types/question';
 import {
   BANK_BLUEPRINT,
   MOCK_BANK_QUESTIONS,
@@ -56,6 +60,7 @@ interface BankApiItem {
   course_id: number | null;
   tags: string[] | null;
   difficulty: string | null;
+  grading_rubric?: RubricItem[] | null;
 }
 
 interface BankFormValues {
@@ -67,6 +72,7 @@ interface BankFormValues {
   course_id?: number | null;
   tags?: string[];
   difficulty?: string;
+  grading_rubric?: RubricItem[];
 }
 
 function mapApiToMock(items: BankApiItem[]): MockBankQuestion[] {
@@ -136,6 +142,10 @@ const QuestionBank = () => {
   const [genOpen, setGenOpen] = useState(false);
   const [examOptions, setExamOptions] = useState<Array<{ value: number; label: string }>>([]);
   const [targetExamId, setTargetExamId] = useState<number | null>(null);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importCourseId, setImportCourseId] = useState<number | undefined>();
+  const [importFile, setImportFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [qModalOpen, setQModalOpen] = useState(false);
@@ -143,6 +153,7 @@ const QuestionBank = () => {
   const [qSubmitting, setQSubmitting] = useState(false);
   const [qForm] = Form.useForm<BankFormValues>();
   const qType = Form.useWatch('type', qForm);
+  const qScore = Form.useWatch('score', qForm) ?? 0;
   const fileRef = useRef<HTMLInputElement>(null);
 
   const rawById = useMemo(() => new Map(rawItems.map((q) => [q.id, q])), [rawItems]);
@@ -175,6 +186,12 @@ const QuestionBank = () => {
   }, []);
 
   useEffect(() => {
+    getCourses({ page: 1, page_size: 100 })
+      .then((res) => setCourses(res?.data?.items ?? []))
+      .catch(() => setCourses([]));
+  }, []);
+
+  useEffect(() => {
     if (!genOpen || examOptions.length > 0) return;
     getExams({ page: 1, page_size: 100 })
       .then((res) => {
@@ -198,7 +215,7 @@ const QuestionBank = () => {
       options: ['', '', '', ''],
       difficulty: 'medium',
       tags: [],
-      course_id: null,
+      course_id: undefined,
     });
     setQModalOpen(true);
   };
@@ -222,9 +239,10 @@ const QuestionBank = () => {
       options: Array.isArray(raw.options) ? raw.options : [],
       answer: raw.answer ?? '',
       score: raw.score ?? 5,
-      course_id: raw.course_id,
+      course_id: raw.course_id ?? undefined,
       tags: raw.tags ?? [],
       difficulty: raw.difficulty ?? 'medium',
+      grading_rubric: raw.grading_rubric ?? [],
     });
     setQModalOpen(true);
   };
@@ -244,6 +262,10 @@ const QuestionBank = () => {
         course_id: values.course_id ?? null,
         tags: values.tags && values.tags.length > 0 ? values.tags : null,
         difficulty: values.difficulty || null,
+        grading_rubric:
+          values.type === 'essay' && (values.grading_rubric?.length ?? 0) > 0
+            ? values.grading_rubric
+            : null,
       };
       if (editingId == null) {
         await axios.post('/api/bank/questions', payload);
@@ -261,22 +283,49 @@ const QuestionBank = () => {
       await refreshBank();
     } catch (err: unknown) {
       // validateFields 失败时 err 含 errorFields，不弹错；仅处理 HTTP 错误
-      const status = (err as { response?: { status?: number } })?.response?.status;
-      if (status === 403) {
+      const resp = (err as { response?: { status?: number; data?: { detail?: unknown } } })?.response;
+      if (resp?.status === 403) {
         message.error('无权管理该学科题库');
         return;
       }
       if ((err as { errorFields?: unknown })?.errorFields) return;
-      message.error(editingId == null ? '新建题目失败' : '更新题目失败');
+      const rawDetail = resp?.data?.detail;
+      const detail = typeof rawDetail === 'string'
+        ? rawDetail
+        : Array.isArray(rawDetail)
+          ? rawDetail.map((d) => (d as { msg?: string })?.msg).filter(Boolean).join('；')
+          : '';
+      message.error(detail || (editingId == null ? '新建题目失败' : '更新题目失败'));
     } finally {
       setQSubmitting(false);
     }
   };
 
-  const handleImportFile = async (file: File) => {
+  const handleDelete = async (id: string) => {
+    const numericId = parseBankNumericId(id);
+    if (numericId == null) {
+      message.info('当前题目无法删除（请先导入题库）');
+      return;
+    }
+    try {
+      await deleteQuestion(numericId);
+      setBasket((prev) => {
+        if (!(id in prev)) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      message.success('删除成功');
+      await refreshBank();
+    } catch {
+      message.error('删除失败');
+    }
+  };
+
+  const handleImportFile = async (file: File, courseId: number): Promise<boolean> => {
     setUploading(true);
     try {
-      const res = (await importBankFile(file)) as unknown as {
+      const res = (await importBankFile(file, courseId)) as unknown as {
         code?: number;
         data?: { errors?: Array<{ row?: number; error?: string }>; count?: number; imported_count?: number };
       };
@@ -285,17 +334,31 @@ const QuestionBank = () => {
         const errs = res?.data?.errors;
         const rows = Array.isArray(errs) ? errs.map((e) => `第${e.row}行${e.error ?? ''}`).join('；') : '';
         message.error(rows ? `题库导入失败：${rows}` : '题库导入失败，已保留演示数据');
-        return;
+        return false;
       }
       const n = res?.data?.count ?? res?.data?.imported_count ?? 0;
       message.success(`题库导入成功，共 ${n} 题`);
       await refreshBank();
+      return true;
     } catch (err: unknown) {
       // HTTP 400 夹带 errors（如行级解析失败）：复用成功分支“第X行”格式透出
-      const errs = (err as { response?: { data?: { data?: { errors?: Array<{ row?: number; error?: string }> } } } })
-        ?.response?.data?.data?.errors;
+      const respData = (
+        err as {
+          response?: {
+            data?: {
+              detail?: string;
+              data?: { errors?: Array<{ row?: number; error?: string }> };
+            };
+          };
+        }
+      )?.response?.data;
+      const errs = respData?.data?.errors;
       const rows = Array.isArray(errs) ? errs.map((e) => `第${e.row}行${e.error ?? ''}`).join('；') : '';
-      message.error(rows ? `题库导入失败：${rows}` : '题库导入失败，已保留演示数据');
+      const detail = typeof respData?.detail === 'string' ? respData.detail : '';
+      message.error(
+        rows ? `题库导入失败：${rows}` : detail ? `题库导入失败：${detail}` : '题库导入失败，已保留演示数据',
+      );
+      return false;
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = '';
@@ -425,18 +488,12 @@ const QuestionBank = () => {
           style={{ maxWidth: 320 }}
         />
         <div className="grow" />
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".xlsx,.docx"
-          hidden
-          aria-label="选择题库文件"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) void handleImportFile(f);
+        <Button
+          onClick={() => {
+            setImportFile(null);
+            setImportOpen(true);
           }}
-        />
-        <Button loading={uploading} onClick={() => fileRef.current?.click()}>
+        >
           导入题库
         </Button>
         <Button type="primary" onClick={openCreateModal}>
@@ -530,6 +587,16 @@ const QuestionBank = () => {
                     <Button size="small" type="text" onClick={() => openEditModal(q)}>
                       编辑
                     </Button>
+                    <Popconfirm
+                      title="确认删除该题目？"
+                      okText="确定"
+                      cancelText="取消"
+                      onConfirm={() => void handleDelete(q.id)}
+                    >
+                      <Button size="small" danger type="text">
+                        删除
+                      </Button>
+                    </Popconfirm>
                   </div>
                 </div>
               </div>
@@ -629,6 +696,57 @@ const QuestionBank = () => {
       </section>
 
       <Modal
+        title="导入题库"
+        open={importOpen}
+        confirmLoading={uploading}
+        destroyOnHidden
+        onCancel={() => {
+          setImportOpen(false);
+          setImportFile(null);
+          if (fileRef.current) fileRef.current.value = '';
+        }}
+        okText="开始导入"
+        cancelText="取消"
+        okButtonProps={{ disabled: !importCourseId || !importFile }}
+        onOk={async () => {
+          if (!importCourseId || !importFile) return;
+          const ok = await handleImportFile(importFile, importCourseId);
+          if (ok) {
+            setImportOpen(false);
+            setImportFile(null);
+          }
+        }}
+      >
+        <Form layout="vertical">
+          <Form.Item label="目标学科" required>
+            <Select
+              aria-label="目标学科"
+              placeholder="请选择学科"
+              value={importCourseId}
+              onChange={setImportCourseId}
+              options={courses.map((c) => ({ value: c.id, label: c.name }))}
+            />
+          </Form.Item>
+          <Form.Item label="题库文件" required>
+            <div>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".xlsx,.docx"
+                aria-label="选择题库文件"
+                onChange={(e) => setImportFile(e.target.files?.[0] ?? null)}
+              />
+              {importFile && (
+                <div className="meta" style={{ marginTop: 6 }}>
+                  已选文件：{importFile.name}
+                </div>
+              )}
+            </div>
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
         title="生成试卷"
         open={genOpen}
         onCancel={() => setGenOpen(false)}
@@ -684,8 +802,11 @@ const QuestionBank = () => {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="course_id" label="课程 ID" tooltip="题库题目必须归属学科课程" rules={[{ required: true, message: '请选择所属学科' }]}>
-                <InputNumber min={1} style={{ width: '100%' }} placeholder="请选择所属学科" />
+              <Form.Item name="course_id" label="所属学科" rules={[{ required: true, message: '请选择所属学科' }]}>
+                <Select
+                  placeholder="请选择所属学科"
+                  options={courses.map((c) => ({ value: c.id, label: c.name }))}
+                />
               </Form.Item>
             </Col>
           </Row>
@@ -734,8 +855,35 @@ const QuestionBank = () => {
               </Select>
             </Form.Item>
           ) : (
-            <Form.Item name="answer" label="参考答案" rules={[{ required: true, message: '请输入参考答案' }]}>
+            <Form.Item name="answer" label="参考答案" rules={[{ required: qType !== 'essay', message: '请输入参考答案' }]}>
               <Input.TextArea rows={2} placeholder="客观题填选项（如 A 或 A,B），主观题填参考答案" />
+            </Form.Item>
+          )}
+
+          {qType === 'essay' && (
+            <Form.Item
+              name="grading_rubric"
+              label="评分要点"
+              rules={[({ getFieldValue }) => ({
+                validator(_, value: RubricItem[] | undefined) {
+                  const list = value ?? [];
+                  if (list.length === 0) return Promise.resolve();
+                  if (list.some((item) => !item?.criterion_id?.trim() || !item?.criterion?.trim())) {
+                    return Promise.reject(new Error('评分要点标识和描述不能为空'));
+                  }
+                  const ids = list.map((item) => item.criterion_id.trim());
+                  if (new Set(ids).size !== ids.length) {
+                    return Promise.reject(new Error('评分要点标识不能重复'));
+                  }
+                  const totalPoints = list.reduce((sum, item) => sum + (Number(item?.points) || 0), 0);
+                  if (totalPoints !== getFieldValue('score')) {
+                    return Promise.reject(new Error('评分要点总分必须等于题目分值'));
+                  }
+                  return Promise.resolve();
+                },
+              })]}
+            >
+              <RubricEditor fullScore={qScore} />
             </Form.Item>
           )}
         </Form>

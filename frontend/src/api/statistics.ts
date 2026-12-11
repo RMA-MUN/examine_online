@@ -74,19 +74,30 @@ export interface GradingStats {
 export const getGradingStats = (examId: number): Promise<ApiResponse<GradingStats>> =>
   axios.get(`/api/exams/${examId}/grading-stats`) as Promise<ApiResponse<GradingStats>>;
 
-export const getExamAnalytics = (examId: number): Promise<ApiResponse<{
+export const getExamAnalytics = (
+  examId: number,
+  classId?: number
+): Promise<ApiResponse<{
   items: QuestionStat[];
   knowledge: unknown;
   classes: unknown;
+  classes_filtered?: unknown;
+  /** 当前筛选范围内的待出分记录数（后端排除未出分聚合后上报）。 */
+  ungraded_count?: number;
   bins: unknown;
   discrimination: unknown;
 }>> =>
   axios.get(`/api/statistics/exam/${examId}/questions`, {
-    params: { include: 'knowledge,classes,bins,discrimination' },
+    params: {
+      include: 'knowledge,classes,bins,discrimination',
+      ...(classId != null ? { class_id: classId } : {}),
+    },
   }) as Promise<ApiResponse<{
     items: QuestionStat[];
     knowledge: unknown;
     classes: unknown;
+    classes_filtered?: unknown;
+    ungraded_count?: number;
     bins: unknown;
     discrimination: unknown;
   }>>;

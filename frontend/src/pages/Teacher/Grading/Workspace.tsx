@@ -1,13 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { App, Button, Collapse, Input, InputNumber, Popconfirm, Space, Spin, Switch, Tag } from 'antd';
 import { gradeAnswer, finalizeRecord, retryAiGrading } from '../../../api/grading';
-import type { GradeRequest } from '../../../types/answer';
-import { shouldShowAiGrading } from '../../../utils/aiGrading';
+import { shouldShowAiGrading, canTriggerAiGrading } from '../../../utils/aiGrading';
 import { getQuestionTypeMeta } from '../../../constants/questionTypes';
 import type { ExamRecord } from '../../../types/record';
-import type { Answer } from '../../../types/answer';
-import type { RubricItem } from '../../../types/question';
-import type { QuestionType } from '../../../types/question';
+import type { AiGrading, Answer, GradeRequest } from '../../../types/answer';
+import type { RubricItem, QuestionType } from '../../../types/question';
 
 export type GradingMode = 'by-question' | 'by-student';
 
@@ -57,6 +55,7 @@ const Workspace = ({ record, answers, loading, selectedIdx, onSelectIdx, onChang
   const [overrideReasons, setOverrideReasons] = useState<Record<number, string>>({});
   const [checkedPoints, setCheckedPoints] = useState<Record<number, string[]>>({});
   const [comments, setComments] = useState<Record<number, string>>({});
+  const [aiPatches, setAiPatches] = useState<Record<number, Partial<AiGrading>>>({});
 
   // 判分输入初始化语义与 GradingDrawer 一致：score 回填、客观题回填正确性；评语回填 teacher_comment
   useEffect(() => {
@@ -71,9 +70,20 @@ const Workspace = ({ record, answers, loading, selectedIdx, onSelectIdx, onChang
     setScores(s);
     setCorrectness(c);
     setComments(cm);
+    setAiPatches({});
   }, [answers]);
 
-  const current: Answer | undefined = answers[selectedIdx];
+  const effectiveAnswers = useMemo(
+    () =>
+      answers.map((a) =>
+        aiPatches[a.id] && a.ai_grading
+          ? { ...a, ai_grading: { ...a.ai_grading, ...aiPatches[a.id] } }
+          : a
+      ),
+    [answers, aiPatches]
+  );
+
+  const current: Answer | undefined = effectiveAnswers[selectedIdx];
   const full = current?.question?.score ?? 0;
   const rubric = current?.question?.grading_rubric;
   const points = useMemo(() => buildPoints(full, rubric), [full, rubric]);
@@ -110,14 +120,19 @@ const Workspace = ({ record, answers, loading, selectedIdx, onSelectIdx, onChang
     }
   };
 
-  const handleRetryAiGrading = async (answerId: number) => {
+  const handleRetryAiGrading = async (answerId: number, isRetry = true) => {
     setSavingId(answerId);
     try {
       await retryAiGrading(answerId);
-      message.success('已重新提交 AI 评分');
+      setAiPatches((prev) => ({
+        ...prev,
+        [answerId]: { grading_status: 'pending', last_error: null, has_ai_task: true },
+      }));
+      message.success(isRetry ? '已重新提交 AI 评分' : '已提交 AI 评分');
       onChanged?.();
-    } catch {
-      message.error('重新 AI 评分失败');
+    } catch (error) {
+      const detail = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      message.error(detail || (isRetry ? '重新 AI 评分失败' : 'AI 评分触发失败'));
     } finally {
       setSavingId(null);
     }
@@ -125,7 +140,7 @@ const Workspace = ({ record, answers, loading, selectedIdx, onSelectIdx, onChang
 
   const handleAutoGrade = async () => {
     if (!record) return;
-    const objective = answers.filter((a) =>
+    const objective = effectiveAnswers.filter((a) =>
       ['single', 'multiple', 'judge'].includes(a.question?.type ?? '')
     );
     if (objective.length === 0) {
@@ -270,7 +285,7 @@ const Workspace = ({ record, answers, loading, selectedIdx, onSelectIdx, onChang
               </Button>
               <Button
                 className="btn btn-secondary btn-sm"
-                disabled={selectedIdx >= answers.length - 1}
+                disabled={selectedIdx >= effectiveAnswers.length - 1}
                 onClick={() => onSelectIdx(selectedIdx + 1)}
               >
                 下一份
@@ -419,6 +434,16 @@ const Workspace = ({ record, answers, loading, selectedIdx, onSelectIdx, onChang
                   >
                     保存
                   </Button>
+                  {canTriggerAiGrading(current) && (
+                    <Button
+                      key={`ai-trigger-${current.id}`}
+                      size="small"
+                      loading={savingId === current.id}
+                      onClick={() => handleRetryAiGrading(current.id, current.ai_grading.grading_status === 'failed')}
+                    >
+                      {current.ai_grading.grading_status === 'failed' ? '重新 AI 评分' : 'AI 评分'}
+                    </Button>
+                  )}
                 </Space>
                 {shouldShowAiGrading(current) && (
                   <Collapse
@@ -428,10 +453,7 @@ const Workspace = ({ record, answers, loading, selectedIdx, onSelectIdx, onChang
                       key: 'ai-grading',
                       label: `AI 评分依据（${current.ai_grading.grading_source === 'teacher' ? '教师已复核' : current.ai_grading.grading_status}）`,
                       children: current.ai_grading.grading_status === 'failed' ? (
-                        <Space direction="vertical">
-                          <span>{current.ai_grading.last_error || 'AI 评分失败'}</span>
-                          <Button loading={savingId === current.id} onClick={() => handleRetryAiGrading(current.id)}>重新 AI 评分</Button>
-                        </Space>
+                        <span>{current.ai_grading.last_error || 'AI 评分失败'}</span>
                       ) : (
                         <Space direction="vertical" style={{ width: '100%' }}>
                           <span>AI 得分：{current.ai_grading.ai_score ?? '-'} / {current.question.score}</span>

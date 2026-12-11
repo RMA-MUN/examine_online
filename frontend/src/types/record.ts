@@ -8,7 +8,7 @@ export interface ExamRecord {
   id: number;
   exam_id: number;
   student_id: number;
-  score: number;
+  score: number | null;
   status: RecordStatus;
   switch_count: number;
   start_time: string;
@@ -27,4 +27,8 @@ export interface Paper {
   saved_answers?: Record<string, AnswerValue>;
   /** 考生已标记的题目 ID（作答过程数据，随保存持久化） */
   marked_question_ids?: number[];
+  server_time: string;
+  record_start_time: string;
+  duration_minutes: number;
+  remaining_seconds: number;
 }

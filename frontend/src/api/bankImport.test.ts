@@ -12,12 +12,13 @@ describe('Task3 题库导入与组卷落盘', () => {
     const file = new File(['x'], 'bank.xlsx', {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     });
-    await importBankFile(file);
+    await importBankFile(file, 3);
     expect(spy).toHaveBeenCalledTimes(1);
     const [url, body, config] = spy.mock.calls[0] as any[];
     expect(url).toBe('/api/bank/questions/import-file');
     expect(body).toBeInstanceOf(FormData);
     expect((body as FormData).get('file')).toBe(file);
+    expect((body as FormData).get('course_id')).toBe('3');
     expect(config?.headers?.['Content-Type']).toBe('multipart/form-data');
   });
 

@@ -14,6 +14,7 @@ from app.services.analytics_service import (
     get_exam_student_scores as fetch_student_scores,
     get_knowledge_stats as fetch_knowledge_stats,
     get_score_bins as fetch_score_bins,
+    get_ungraded_count as fetch_ungraded_count,
 )
 from app.services.teacher_subject_service import can_teacher_manage_exam
 from app.services.dashboard_export_service import (
@@ -46,69 +47,81 @@ async def _ensure_teacher_can_manage_exam(db: AsyncSession, current_user: User, 
 async def get_exam_question_stats(
     exam_id: int,
     include: str | None = Query(default=None, description="逗号分隔的聚合展开项：knowledge,classes,bins,discrimination"),
+    class_id: int | None = Query(default=None, ge=-1, description="班级筛选，-1 表示未分班（class_id 为空）"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(["teacher", "admin"]))
 ):
     """逐题统计（平均分/正确率/分布+D/知识点），仅教师/管理员可调用；教师需具备该考试的管理权限。
 
     向后兼容：不带 include 时 data 为原逐题数组（元素仅新增 knowledge/p/d 字段）；
-    带 include 时 data 为 {"items": [...], "knowledge"?, "classes"?, "bins"?, "discrimination"?}。
+    带 include 时 data 为 {"items": [...], "ungraded_count": N, "knowledge"?, "classes"?, "bins"?, "discrimination"?}。
+    class_id 非空时 items/各聚合按该班级重算，classes 保持全量，另给 classes_filtered；
+    ungraded_count 为当前筛选范围内的待出分记录数（未出分记录不参与任何聚合）。
     """
     await _ensure_teacher_can_manage_exam(db, current_user, exam_id)
-    items = await fetch_question_stats(db, exam_id)
+    items = await fetch_question_stats(db, exam_id, class_id)
     if not include:
         return success_response(data=items)
     wanted = {part.strip().lower() for part in include.split(",") if part.strip()}
-    data: dict = {"items": items}
+    data: dict = {
+        "items": items,
+        "ungraded_count": await fetch_ungraded_count(db, exam_id, class_id),
+    }
     if "knowledge" in wanted:
-        data["knowledge"] = await fetch_knowledge_stats(db, exam_id)
+        data["knowledge"] = await fetch_knowledge_stats(db, exam_id, class_id)
     if "classes" in wanted:
         data["classes"] = await fetch_class_compare(db, exam_id)
+        if class_id is not None:
+            data["classes_filtered"] = await fetch_class_compare(db, exam_id, class_id)
     if "bins" in wanted:
-        data["bins"] = await fetch_score_bins(db, exam_id)
+        data["bins"] = await fetch_score_bins(db, exam_id, class_id)
     if "discrimination" in wanted:
-        data["discrimination"] = await fetch_discrimination(db, exam_id)
+        data["discrimination"] = await fetch_discrimination(db, exam_id, class_id)
     return success_response(data=data)
 
 @router.get("/api/statistics/exam/{exam_id}/knowledge")
 async def get_exam_knowledge_stats(
     exam_id: int,
+    class_id: int | None = Query(default=None, ge=-1, description="班级筛选，-1 表示未分班（class_id 为空）"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(["teacher", "admin"]))
 ):
     """知识点掌握度（按 Question.tags 首项聚合得分率），仅教师/管理员可调用。"""
     await _ensure_teacher_can_manage_exam(db, current_user, exam_id)
-    return success_response(data=await fetch_knowledge_stats(db, exam_id))
+    return success_response(data=await fetch_knowledge_stats(db, exam_id, class_id))
 
 @router.get("/api/statistics/exam/{exam_id}/classes")
 async def get_exam_class_compare(
     exam_id: int,
+    class_id: int | None = Query(default=None, ge=-1, description="班级筛选，-1 表示未分班（class_id 为空）"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(["teacher", "admin"]))
 ):
     """班级对比（平均分/及格率/人数），仅教师/管理员可调用。"""
     await _ensure_teacher_can_manage_exam(db, current_user, exam_id)
-    return success_response(data=await fetch_class_compare(db, exam_id))
+    return success_response(data=await fetch_class_compare(db, exam_id, class_id))
 
 @router.get("/api/statistics/exam/{exam_id}/bins")
 async def get_exam_score_bins(
     exam_id: int,
+    class_id: int | None = Query(default=None, ge=-1, description="班级筛选，-1 表示未分班（class_id 为空）"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(["teacher", "admin"]))
 ):
     """分数段分布（固定 7 段），仅教师/管理员可调用。"""
     await _ensure_teacher_can_manage_exam(db, current_user, exam_id)
-    return success_response(data=await fetch_score_bins(db, exam_id))
+    return success_response(data=await fetch_score_bins(db, exam_id, class_id))
 
 @router.get("/api/statistics/exam/{exam_id}/discrimination")
 async def get_exam_discrimination(
     exam_id: int,
+    class_id: int | None = Query(default=None, ge=-1, description="班级筛选，-1 表示未分班（class_id 为空）"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(["teacher", "admin"]))
 ):
     """逐题难度 P 与区分度 D，仅教师/管理员可调用。"""
     await _ensure_teacher_can_manage_exam(db, current_user, exam_id)
-    return success_response(data=await fetch_discrimination(db, exam_id))
+    return success_response(data=await fetch_discrimination(db, exam_id, class_id))
 
 @router.get("/api/statistics/exam/{exam_id}/students")
 async def get_exam_student_scores(

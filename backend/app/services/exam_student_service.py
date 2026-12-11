@@ -12,6 +12,7 @@ from app.models.exam_record import ExamRecord
 from app.models.answer import Answer
 from app.redis_client import redis_client
 from app.services.ai_grading_service import enqueue_ai_grading_task
+from app.services.system_param_service import get_all_params
 
 # 判断题答案的各种合法写法统一归一化为"对"/"错"
 _JUDGE_ANSWER_MAP = {
@@ -41,6 +42,16 @@ def _is_within_duration(exam: Exam, record: ExamRecord) -> bool:
     """判断作答是否仍在考试时长内：超过开始时间 + 时长视为超时（防超时作弊）。"""
     deadline = record.start_time + timedelta(minutes=exam.duration)
     return datetime.now() <= deadline
+
+def get_exam_time_state(exam: Exam, record: ExamRecord, now: datetime | None = None) -> dict:
+    """计算考试截止时间与剩余秒数；剩余时间永不为负。"""
+    current = now or datetime.now()
+    deadline = record.start_time + timedelta(minutes=exam.duration)
+    remaining = max(0, int((deadline - current).total_seconds()))
+    return {
+        "deadline": deadline,
+        "remaining_seconds": remaining,
+    }
 
 async def _claim_submit(db: AsyncSession, record_id: int) -> bool:
     """原子抢占交卷权：仅当记录仍为 ongoing 时置为 submitted。
@@ -128,6 +139,8 @@ async def start_exam(db: AsyncSession, exam_id: int, student_id: int):
 
 async def get_my_records(db: AsyncSession, student_id: int):
     """查询学生的考试记录列表（含考试标题），按开始时间倒序。"""
+    params = await get_all_params(db)
+    hide_score = params["switch.show_objective_score"] != "true"
     result = await db.execute(
         select(ExamRecord, Exam)
         .join(Exam, Exam.id == ExamRecord.exam_id)
@@ -140,7 +153,7 @@ async def get_my_records(db: AsyncSession, student_id: int):
             "id": r.id,
             "exam_id": r.exam_id,
             "exam_title": exam.title,
-            "score": r.score,
+            "score": None if hide_score and r.status == "submitted" else r.score,
             "status": r.status,
             "switch_count": r.switch_count,
             "start_time": r.start_time,
@@ -187,6 +200,18 @@ async def get_paper(db: AsyncSession, exam_id: int, student_id: int):
 
     paper_data = json.loads(cached)
     record_id = paper_data["record_id"]
+
+    # 缓存命中路径也必须校验记录与考试有效性（防止交卷/强交后缓存未失效仍返回试卷）
+    record = await db.get(ExamRecord, record_id)
+    exam = await db.get(Exam, exam_id)
+    if (
+        not record
+        or record.student_id != student_id
+        or record.exam_id != exam_id
+        or record.status != "ongoing"
+        or not exam
+    ):
+        return None, "考试未开始或已结束"
     
     # 获取题目详情
     question_ids = [q["id"] for q in paper_data["questions"]]
@@ -238,15 +263,20 @@ async def get_paper(db: AsyncSession, exam_id: int, student_id: int):
         if q.type == "multiple" and isinstance(saved_answers.get(q_id), str):
             saved_answers[q_id] = list(saved_answers[q_id]) if saved_answers[q_id] else []
 
-    # 考试记录（缓存命中路径未查过记录）——回传标记题目供作答页恢复
-    record = await db.get(ExamRecord, record_id)
-    marked = list(record.marked_question_ids) if record and record.marked_question_ids else []
+    # 回传标记题目供作答页恢复，并返回服务端权威时间与剩余秒数
+    marked = list(record.marked_question_ids) if record.marked_question_ids else []
+    server_now = datetime.now()
+    time_state = get_exam_time_state(exam, record, now=server_now)
 
     return {
         "record_id": record_id,
         "questions": ordered_questions,
         "saved_answers": saved_answers,
-        "marked_question_ids": marked
+        "marked_question_ids": marked,
+        "server_time": server_now,
+        "record_start_time": record.start_time,
+        "duration_minutes": exam.duration,
+        "remaining_seconds": time_state["remaining_seconds"],
     }, None
 
 async def save_answers(db: AsyncSession, exam_id: int, student_id: int, answers: dict, marked: list = None):
@@ -288,9 +318,16 @@ async def save_answers(db: AsyncSession, exam_id: int, student_id: int, answers:
 
     return True, None
 
-async def submit_exam(db: AsyncSession, exam_id: int, student_id: int, submitted_answers: dict = None):
+async def submit_exam(
+    db: AsyncSession,
+    exam_id: int,
+    student_id: int,
+    submitted_answers: dict = None,
+    force: bool = False,
+):
     """交卷：持久化答案并对客观题自动批改，主观题送入 AI 评分队列。
 
+    :param force: 为 True 时跳过时长超时校验（仅用于到点自动交卷）
     :return: 元组 (考试记录或 None, 错误信息或 None)
     """
     # 获取考试记录
@@ -305,10 +342,16 @@ async def submit_exam(db: AsyncSession, exam_id: int, student_id: int, submitted
     if not record:
         return None, "考试未进行中"
 
-    # 后端强制考试时长：超过开始时间 + 时长后禁止交卷（倒计时仅前端不可信）
+    # 后端强制考试时长：超过开始时间 + 时长后禁止普通交卷（到点自动交卷通过 force=True 放行）
     exam = await db.get(Exam, exam_id)
-    if not exam or not _is_within_duration(exam, record):
+    if not exam:
+        return None, "考试不存在"
+    if not force and not _is_within_duration(exam, record):
         return None, "考试时间已到，无法交卷"
+
+    params = await get_all_params(db)
+    auto_objective = params["switch.auto_objective"] == "true"
+    ai_assist = params["switch.ai_assist"] == "true"
 
     # 原子抢占交卷权：并发双提交只有一个能成功，另一个在此被拒绝
     if not await _claim_submit(db, record.id):
@@ -360,32 +403,40 @@ async def submit_exam(db: AsyncSession, exam_id: int, student_id: int, submitted
         )
         
         if q.type in ["single", "multiple", "judge", "blank"]:
-            # 自动批改（对多选/判断题做容错归一化）
-            stu = _normalize_answer(q.type, student_answer)
-            ans = _normalize_answer(q.type, q.answer)
-            if stu and ans:
-                is_correct = stu == ans
-                answer.is_correct = is_correct
-                answer.score = q.score if is_correct else 0
-                total_score += answer.score
-            # 客观题默认标记为自动判分完成；填空题判错时保留 pending 送 AI 复核
-            answer.grading_source = "auto"
-            if q.type == "blank" and answer.is_correct is False:
+            if auto_objective:
+                # 自动批改（对多选/判断题做容错归一化）
+                stu = _normalize_answer(q.type, student_answer)
+                ans = _normalize_answer(q.type, q.answer)
+                if stu and ans:
+                    is_correct = stu == ans
+                    answer.is_correct = is_correct
+                    answer.score = q.score if is_correct else 0
+                    total_score += answer.score
+                # 客观题默认标记为自动判分完成；填空题判错时保留 pending 送 AI 复核
+                answer.grading_source = "auto"
+                if q.type == "blank" and answer.is_correct is False:
+                    answer.grading_source = "pending"
+            else:
                 answer.grading_source = "pending"
-        
+        elif q.type == "essay":
+            answer.grading_source = "pending"
+
         db.add(answer)
         await db.flush()
+        if (q.type in ["single", "multiple", "judge", "blank"] and not auto_objective) or q.type == "essay":
+            # Answer.score 定义了 Column(default=0)，INSERT 时 None 会被替换为 0，需在 flush 后显式置 None
+            answer.score = None
         if q.type == "essay":
-            # 简答题异步交给 AI 评分，批改完成后再重算总分
-            answer.grading_source = "pending"
-            await enqueue_ai_grading_task(db, answer.id)
-        elif q.type == "blank" and answer.is_correct is False:
+            if ai_assist:
+                # 简答题异步交给 AI 评分，批改完成后再重算总分
+                await enqueue_ai_grading_task(db, answer.id)
+        elif q.type == "blank" and answer.is_correct is False and ai_assist:
             # 填空题判错时送 AI 复核（容错大小写、空格等差异）
             await enqueue_ai_grading_task(db, answer.id)
-    
-    # 更新考试记录：总分此时只含客观题得分，主观题得分由后续批改叠加
+
+    # 更新考试记录：关闭自动判分时总分暂为 None，否则只含客观题得分，主观题得分由后续批改叠加
     record.submit_time = datetime.now()
-    record.score = total_score
+    record.score = total_score if auto_objective else None
     record.status = "submitted"
     
     await db.commit()

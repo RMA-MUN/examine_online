@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { App, Table, Button } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { getMyRecords } from '../../../api/exams';
@@ -16,10 +17,14 @@ const MyRecords = () => {
   const [resultRecord, setResultRecord] = useState<ExamRecord | null>(null);
   const [resultOpen, setResultOpen] = useState(false);
 
-  const openResult = (record: ExamRecord) => {
+  const location = useLocation();
+  const presetRecordId = (location.state as { recordId?: number } | null)?.recordId;
+  const handledPresetRef = useRef<number | null>(null);
+
+  const openResult = useCallback((record: ExamRecord) => {
     setResultRecord(record);
     setResultOpen(true);
-  };
+  }, []);
 
   const fetchRecords = useCallback(async () => {
     setLoading(true);
@@ -37,9 +42,24 @@ const MyRecords = () => {
     fetchRecords();
   }, [fetchRecords]);
 
+  useEffect(() => {
+    if (presetRecordId == null || records.length === 0) return;
+    if (handledPresetRef.current === presetRecordId) return;
+    const target = records.find((r) => r.id === presetRecordId);
+    if (target && target.status !== 'ongoing') {
+      handledPresetRef.current = presetRecordId;
+      openResult(target);
+    }
+  }, [presetRecordId, records, openResult]);
+
   const columns: ColumnsType<ExamRecord> = [
     { title: '考试名称', dataIndex: 'exam_title', key: 'exam_title' },
-    { title: '得分', dataIndex: 'score', key: 'score' },
+    {
+      title: '得分',
+      dataIndex: 'score',
+      key: 'score',
+      render: (v: number | null) => (v == null ? '待公布' : v),
+    },
     {
       title: '状态',
       dataIndex: 'status',

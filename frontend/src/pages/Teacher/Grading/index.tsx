@@ -146,7 +146,13 @@ const Grading = () => {
     { title: '学生姓名', dataIndex: ['student', 'name'], key: 'student_name' },
     { title: '用户名', dataIndex: ['student', 'username'], key: 'username' },
     { title: '邮箱', dataIndex: ['student', 'email'], key: 'email' },
-    { title: '得分', dataIndex: 'score', key: 'score', width: 80 },
+    {
+      title: '得分',
+      dataIndex: 'score',
+      key: 'score',
+      width: 80,
+      render: (v: number | null) => (v == null ? '待批改' : v),
+    },
     {
       title: '状态',
       dataIndex: 'status',

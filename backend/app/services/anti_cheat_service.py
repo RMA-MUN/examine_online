@@ -6,6 +6,7 @@ from app.redis_client import redis_client
 from app.models.exam import Exam
 from app.models.exam_record import ExamRecord
 from app.models.monitor_event import MonitorEvent
+from app.services.system_param_service import get_all_params
 
 async def incr_switch_count(exam_id: int, student_id: int, duration_minutes: int) -> int:
     """切屏计数的唯一写入入口：Redis INCR + 首写同步 TTL，返回最新计数值。
@@ -21,49 +22,106 @@ async def incr_switch_count(exam_id: int, student_id: int, duration_minutes: int
         await redis_client.expire(key, duration_minutes * 60)
     return count
 
-async def record_switch(db: AsyncSession, exam_id: int, student_id: int):
-    """记录一次切屏行为并同步数据库计数。
+async def _force_submit(db: AsyncSession, exam: Exam, student_id: int):
+    """达到上限时调用学生交卷服务；返回已交卷记录或 None。"""
+    from app.services.exam_student_service import submit_exam
 
-    :return: 元组 (切屏信息字典或 None, 错误信息或 None)；切屏信息含当前次数/上限/是否应强制交卷
+    record, _ = await submit_exam(db, exam.id, student_id, None, force=True)
+    return record
+
+
+def _visible_score(record: ExamRecord, show_score: bool):
+    """成绩隐藏开关只作用于 submitted（待阅卷）记录；graded 后恢复公布。"""
+    if record.status == "submitted" and not show_score:
+        return None
+    return record.score
+
+
+async def register_switch(
+    db: AsyncSession,
+    exam: Exam,
+    record: ExamRecord | None,
+    student_id: int,
+    *,
+    event_detail: dict | None = None,
+    add_event: bool = True,
+) -> tuple[dict, MonitorEvent | None]:
+    """登记一次切屏；先落库 switch_count 与事件，再在达上限时强制交卷。"""
+    max_switch = exam.max_switch
+    # 每次调用只读一次成绩可见性，两个返回分支（已交卷早退 / 强交结果）共用
+    params = await get_all_params(db)
+    show_score = params["switch.show_objective_score"] == "true"
+    if record is not None and record.status != "ongoing":
+        return {
+            "switch_count": record.switch_count or 0,
+            "max_switch": max_switch,
+            "should_force_submit": False,
+            "submitted": False,
+            "forced_submit": False,
+            "record_id": record.id,
+            "score": _visible_score(record, show_score),
+        }, None
+
+    count = await incr_switch_count(exam.id, student_id, exam.duration)
+    should_force = max_switch is not None and count >= max_switch
+    record_id = record.id if record else None
+    event: MonitorEvent | None = None
+    if record is not None:
+        record.switch_count = count
+        if add_event:
+            event = MonitorEvent(
+                exam_id=exam.id,
+                record_id=record.id,
+                student_id=student_id,
+                event_type="switch",
+                detail=event_detail,
+            )
+            db.add(event)
+        # 先落库切屏计数与事件再触发强交，确保并发已交卷导致 _force_submit 返回 None 或回滚时不丢事件
+        await db.commit()
+
+    data = {
+        "switch_count": count,
+        "max_switch": max_switch,
+        "should_force_submit": should_force,
+        "submitted": False,
+        "forced_submit": False,
+        "record_id": record_id,
+        "score": None,
+    }
+    if should_force and record is not None:
+        submitted = await _force_submit(db, exam, student_id)
+        if submitted is not None:
+            data.update({
+                "submitted": True,
+                "forced_submit": True,
+                "record_id": submitted.id,
+                "score": _visible_score(submitted, show_score),
+            })
+
+    if event is not None:
+        await db.refresh(event)
+    return data, event
+
+
+async def record_switch(db: AsyncSession, exam_id: int, student_id: int):
+    """记录一次切屏行为并同步数据库计数；达上限时触发服务端强制交卷。
+
+    :return: 元组 (切屏信息字典或 None, 错误信息或 None)；切屏信息含当前次数/上限/是否触发强交与交卷结果
     """
-    # 获取考试信息
     exam = await db.get(Exam, exam_id)
     if not exam:
         return None, "考试不存在"
 
-    # 增加切屏次数（唯一计数源，与事件上报共用）
-    count = await incr_switch_count(exam_id, student_id, exam.duration)
-
-    # 更新数据库中的切屏次数
     result = await db.execute(
         select(ExamRecord).where(
             ExamRecord.student_id == student_id,
             ExamRecord.exam_id == exam_id,
-            ExamRecord.status == "ongoing"
         )
     )
     record = result.scalar_one_or_none()
-    if record:
-        record.switch_count = count
-        # 同步写入一条切屏监控事件，保持计数与事件流一致（旧的计数行为不变）
-        db.add(MonitorEvent(
-            exam_id=exam_id,
-            record_id=record.id,
-            student_id=student_id,
-            event_type="switch",
-            detail=None,
-        ))
-        await db.commit()
-
-    # 检查是否超过最大次数
-    # 达到上限即触发强制交卷，由前端收到标志后执行交卷
-    should_force_submit = count >= exam.max_switch
-
-    return {
-        "switch_count": count,
-        "max_switch": exam.max_switch,
-        "should_force_submit": should_force_submit
-    }, None
+    data, _ = await register_switch(db, exam, record, student_id)
+    return data, None
 
 async def get_switch_status(db: AsyncSession, exam_id: int, student_id: int):
     """查询学生当前的切屏次数与上限。

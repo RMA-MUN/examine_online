@@ -38,7 +38,7 @@ export interface StudentDashboardData extends Partial<OverviewExtension> {
     id: number;
     exam_id: number;
     exam_title: string;
-    score: number;
+    score: number | null;
     pass_score: number;
     status: 'submitted' | 'graded';
     submit_time: string | null;

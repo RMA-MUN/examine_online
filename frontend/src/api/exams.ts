@@ -48,8 +48,15 @@ export const saveAnswers = (
 ): Promise<ApiResponse<unknown>> =>
   axios.post(`/api/exams/${examId}/save`, { answers, marked: marked ?? [] }) as Promise<ApiResponse<unknown>>;
 
-export const submitExam = (examId: number, answers: Record<string, AnswerValue>): Promise<ApiResponse<{ score: number }>> =>
-  axios.post(`/api/exams/${examId}/submit`, { answers }) as Promise<ApiResponse<{ score: number }>>;
+export const submitExam = (examId: number, answers: Record<string, AnswerValue>): Promise<ApiResponse<{ score: number | null }>> =>
+  axios.post(`/api/exams/${examId}/submit`, { answers }) as Promise<ApiResponse<{ score: number | null }>>;
+
+export const autoSubmitExam = (
+  examId: number
+): Promise<ApiResponse<{ record_id: number; exam_id: number; status: string; score: number | null }>> =>
+  axios.post(`/api/exams/${examId}/auto-submit`) as Promise<
+    ApiResponse<{ record_id: number; exam_id: number; status: string; score: number | null }>
+  >;
 
 export const recordSwitch = (examId: number): Promise<ApiResponse<unknown>> =>
   axios.post(`/api/exams/${examId}/switch`) as Promise<ApiResponse<unknown>>;
@@ -86,9 +93,10 @@ export const importQuestionsJson = (examId: number, items: unknown[]) =>
 export const reportEvent = (examId: number, event_type: string, detail?: Record<string, unknown>) =>
   axios.post(`/api/exams/${examId}/events`, { event_type, detail: detail ?? null });
 
-export const importBankFile = (file: File) => {
+export const importBankFile = (file: File, courseId: number) => {
   const formData = new FormData();
   formData.append('file', file);
+  formData.append('course_id', String(courseId));
   return axios.post('/api/bank/questions/import-file', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });

@@ -132,46 +132,51 @@ export const buildStudentScoreOption = (
   data: StudentDashboardData,
   theme: ChartTheme = getChartTheme(),
   containerWidth?: number
-): EChartsOption => ({
-  ...cartesianBase(theme),
-  tooltip: {
-    trigger: 'item',
-    ...tooltipStyle(theme),
-    formatter: (params) => {
-      const item = Array.isArray(params) ? params[0] : params;
-      const record = data.recent_records[item?.dataIndex ?? 0];
-      if (!record) return '';
-      const passed = record.score >= record.pass_score;
-      return [
-        `<strong>${record.exam_title}</strong>`,
-        `得分：${record.score}`,
-        `及格线：${record.pass_score}`,
-        passed ? '已通过' : '未通过',
-      ].join('<br/>');
-    },
-  },
-  legend: {
-    data: ['得分', '及格线'],
-    top: 0,
-    itemWidth: 10,
-    itemHeight: 10,
-    itemGap: 16,
-    textStyle: axisLabelStyle(theme),
-  },
-  xAxis: categoryAxis(theme, data.recent_records.map((record) => record.exam_title), containerWidth),
-  yAxis: valueAxis(theme, { min: 0 }),
-  series: [
-    columnSeries('得分', data.recent_records.map((r) => r.score), theme.categorical[0]),
-    // 及格线是参照阈值而非并列指标，弱化处理让得分成为视觉主角
-    {
-      ...columnSeries('及格线', data.recent_records.map((r) => r.pass_score), theme.splitLine),
-      itemStyle: {
-        color: theme.axisLine,
-        borderRadius: [4, 4, 0, 0] as [number, number, number, number],
+): EChartsOption => {
+  const scoredRecords = data.recent_records.filter(
+    (r): r is typeof r & { score: number } => r.score != null
+  );
+  return {
+    ...cartesianBase(theme),
+    tooltip: {
+      trigger: 'item',
+      ...tooltipStyle(theme),
+      formatter: (params) => {
+        const item = Array.isArray(params) ? params[0] : params;
+        const record = scoredRecords[item?.dataIndex ?? 0];
+        if (!record) return '';
+        const passed = record.score >= record.pass_score;
+        return [
+          `<strong>${record.exam_title}</strong>`,
+          `得分：${record.score}`,
+          `及格线：${record.pass_score}`,
+          passed ? '已通过' : '未通过',
+        ].join('<br/>');
       },
     },
-  ],
-});
+    legend: {
+      data: ['得分', '及格线'],
+      top: 0,
+      itemWidth: 10,
+      itemHeight: 10,
+      itemGap: 16,
+      textStyle: axisLabelStyle(theme),
+    },
+    xAxis: categoryAxis(theme, scoredRecords.map((record) => record.exam_title), containerWidth),
+    yAxis: valueAxis(theme, { min: 0 }),
+    series: [
+      columnSeries('得分', scoredRecords.map((r) => r.score), theme.categorical[0]),
+      // 及格线是参照阈值而非并列指标，弱化处理让得分成为视觉主角
+      {
+        ...columnSeries('及格线', scoredRecords.map((r) => r.pass_score), theme.splitLine),
+        itemStyle: {
+          color: theme.axisLine,
+          borderRadius: [4, 4, 0, 0] as [number, number, number, number],
+        },
+      },
+    ],
+  };
+};
 
 export const buildStudentPassRateOption = (
   data: StudentDashboardData,

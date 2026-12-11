@@ -75,14 +75,12 @@ const LOG_TYPE_OPTIONS = [
   { value: 'system_', label: '系统' },
 ];
 
-/** 系统参数 key（11 个，后端白名单）：文本 5 + 开关 6，与 switchLabels 一一对应。 */
+/** 系统参数 key（8 个，后端白名单）：文本 4 + 开关 4，与 switchLabels 一一对应。 */
 const SWITCH_PARAM_KEYS = [
   'switch.show_objective_score',
   'switch.show_answer',
   'switch.auto_objective',
   'switch.ai_assist',
-  'switch.double_review_audit',
-  'switch.allow_appeal',
 ];
 
 interface ResetPwdFormValues {
@@ -145,20 +143,17 @@ const Admin = () => {
       .catch(() => message.error('获取用户列表失败'));
   };
 
-  // params Tab：GET/PUT /api/admin/params（11 个 key，开关值为 "true"/"false" 字符串）
+  // params Tab：GET/PUT /api/admin/params（8 个 key，开关值为 "true"/"false" 字符串）
   const [dur, setDur] = useState('120');
   const [pass, setPass] = useState('60');
   const [save, setSave] = useState('15');
-  const [grace, setGrace] = useState('60');
   const [maxSwitch, setMaxSwitch] = useState('3');
-  const [switches, setSwitches] = useState<boolean[]>([true, false, true, true, true, true]);
+  const [switches, setSwitches] = useState<boolean[]>([true, false, true, true]);
   const switchLabels = [
-    '交卷后立即显示客观题得分',
+    '交卷后立即公布成绩',
     '交卷后显示参考答案',
     '客观题自动判分',
     '主观题机器预判（辅助）',
-    '成绩发布需二次审核',
-    '允许学生成绩申诉',
   ];
   const toggleSwitch = (i: number) =>
     setSwitches((prev) => prev.map((v, idx) => (idx === i ? !v : v)));
@@ -167,7 +162,6 @@ const Admin = () => {
     if (map['default.duration'] != null) setDur(map['default.duration']);
     if (map['default.pass_score'] != null) setPass(map['default.pass_score']);
     if (map['default.save_interval'] != null) setSave(map['default.save_interval']);
-    if (map['default.grace_seconds'] != null) setGrace(map['default.grace_seconds']);
     if (map['default.max_switch'] != null) setMaxSwitch(map['default.max_switch']);
     setSwitches(SWITCH_PARAM_KEYS.map((k) => map[k] === 'true'));
   };
@@ -199,7 +193,6 @@ const Admin = () => {
       'default.duration': dur,
       'default.pass_score': pass,
       'default.save_interval': save,
-      'default.grace_seconds': grace,
       'default.max_switch': maxSwitch,
     };
     SWITCH_PARAM_KEYS.forEach((k, i) => {
@@ -552,14 +545,10 @@ const Admin = () => {
                       <input className="input num" value={save} onChange={(e) => setSave(e.target.value)} />
                     </label>
                     <label className="field">
-                      断线宽限时间（秒）
-                      <input className="input num" value={grace} onChange={(e) => setGrace(e.target.value)} />
+                      最大允许切屏次数（超出自动标记异常）
+                      <input className="input num" value={maxSwitch} onChange={(e) => setMaxSwitch(e.target.value)} />
                     </label>
                   </div>
-                  <label className="field">
-                    最大允许切屏次数（超出自动标记异常）
-                    <input className="input num" value={maxSwitch} onChange={(e) => setMaxSwitch(e.target.value)} />
-                  </label>
                 </div>
               </div>
               <div className="stack">

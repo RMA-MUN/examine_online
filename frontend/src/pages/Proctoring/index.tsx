@@ -30,9 +30,8 @@ const EVENT_LABEL: Record<string, string> = {
   announcement: '全屏公告',
 };
 
-// 切屏属于高权重风险信号，其余事件只进告警 feed，不计入风险推导
+// 风险等级由服务端记录的 switch_count 推导，其余事件只进告警 feed 与时间线
 // （face_lost 需摄像头基础设施，暂无产生端，后端枚举保留但界面不再展示）
-const RISK_EVENT_TYPES = new Set(['switch']);
 
 type RiskLevel = '高风险' | '中风险' | '正常';
 
@@ -47,8 +46,8 @@ interface WallStudent {
   switchCount: number;
 }
 
-const deriveRisk = (riskCount: number): RiskLevel =>
-  riskCount >= 3 ? '高风险' : riskCount >= 1 ? '中风险' : '正常';
+const deriveRisk = (switchCount: number): RiskLevel =>
+  switchCount >= 3 ? '高风险' : switchCount >= 1 ? '中风险' : '正常';
 
 type WallFilter = 'all' | 'high' | 'mid' | 'ok';
 
@@ -77,7 +76,7 @@ const Proctoring = () => {
   // 实时事件流：GET /api/exams/{id}/events（分页），5 秒轮询
   const [events, setEvents] = useState<MonitorEventItem[]>([]);
   const [eventsTotal, setEventsTotal] = useState<number | null>(null);
-  // 考生记录：GET /api/exams/{id}/records（分页，含 student 嵌入），提供名单与交卷状态
+  // 考生记录：GET /api/exams/{id}/records（分页，含 student 嵌入），提供名单与交卷状态，8 秒轮询
   const [records, setRecords] = useState<ExamRecord[]>([]);
   const [recordsTotal, setRecordsTotal] = useState<number | null>(null);
   const [filter, setFilter] = useState<WallFilter>('all');
@@ -132,8 +131,12 @@ const Proctoring = () => {
     if (examId == null) return;
     fetchEvents(examId);
     fetchRecords(examId);
-    const timer = window.setInterval(() => fetchEvents(examId), 5000);
-    return () => window.clearInterval(timer);
+    const eventTimer = window.setInterval(() => fetchEvents(examId), 5000);
+    const recordTimer = window.setInterval(() => fetchRecords(examId), 8000);
+    return () => {
+      window.clearInterval(eventTimer);
+      window.clearInterval(recordTimer);
+    };
   }, [examId, fetchEvents, fetchRecords]);
 
   const eventsByRecord = useMemo(() => {
@@ -146,21 +149,22 @@ const Proctoring = () => {
     return map;
   }, [events]);
 
-  // 监控墙：记录 × 事件聚合，风险由切屏事件数推导（≥3 高风险，1–2 中风险）
+  // 监控墙：记录 × 事件聚合，风险由切屏次数推导（≥3 高风险，1–2 中风险）
   const wall = useMemo<WallStudent[]>(
     () =>
       records.map((r) => {
         const evs = eventsByRecord.get(r.id) ?? [];
-        const riskCount = evs.filter((e) => RISK_EVENT_TYPES.has(e.event_type)).length;
+        const switchCount = r.switch_count ?? 0;
+        const risk = deriveRisk(switchCount);
         return {
           recordId: r.id,
           studentId: r.student_id,
           name: r.student?.name || r.student?.username || `考生 #${r.student_id}`,
           status: r.status,
-          risk: deriveRisk(riskCount),
-          riskCount,
+          risk,
+          riskCount: switchCount,
           eventCount: evs.length,
-          switchCount: r.switch_count ?? evs.filter((e) => e.event_type === 'switch').length,
+          switchCount,
         };
       }),
     [records, eventsByRecord],
@@ -257,6 +261,7 @@ const Proctoring = () => {
         markLocal();
         message.success(action === 'warn' ? `已向 ${s.name} 发送警告` : `已将 ${s.name} 标记为正常`);
         fetchEvents(examId);
+        void fetchRecords(examId);
         // 重拉该记录事件流，与后端处置状态对齐
         try {
           const res = (await axios.get(`/api/records/${pendingEvent.record_id}/events`)) as unknown as ApiResponse<
@@ -287,6 +292,10 @@ const Proctoring = () => {
     try {
       await axios.post(`/api/records/${s.recordId}/force-submit`);
       message.success(`已对 ${s.name} 下发强制交卷`);
+      if (examId != null) {
+        await fetchRecords(examId);
+        await fetchEvents(examId);
+      }
     } catch {
       message.error('强制交卷失败');
     }
@@ -304,6 +313,7 @@ const Proctoring = () => {
     try {
       await axios.put(`/api/exams/${examId}/close`);
       message.success('已结束本场考试');
+      if (examId != null) await fetchRecords(examId);
     } catch {
       message.error('结束考试失败');
     }
@@ -340,7 +350,11 @@ const Proctoring = () => {
     }
   };
 
-  const selectedKey = selected ? String(selected.recordId) : null;
+  const activeSelected = useMemo(
+    () => (selected ? (wall.find((w) => w.recordId === selected.recordId) ?? selected) : null),
+    [selected, wall],
+  );
+  const selectedKey = activeSelected ? String(activeSelected.recordId) : null;
 
   return (
     <div className="mj-proctoring">
@@ -515,7 +529,7 @@ const Proctoring = () => {
               />
             )}
             <p className="meta wall-note">
-              暂无视频流，列表为事件聚合。风险由切屏事件数推导（≥3 高风险，1–2 中风险）。
+              暂无视频流，列表为事件与记录聚合。风险由切屏次数推导（≥3 高风险，1–2 中风险）。
             </p>
           </div>
         </div>
@@ -598,34 +612,34 @@ const Proctoring = () => {
       </Modal>
 
       <Drawer
-        title={selected ? `${selected.name} · 记录 #${selected.recordId}` : '考生详情'}
-        open={selected != null}
+        title={activeSelected ? `${activeSelected.name} · 记录 #${activeSelected.recordId}` : '考生详情'}
+        open={activeSelected != null}
         onClose={() => setSelected(null)}
         width={480}
       >
-        {selected && (
+        {activeSelected && (
           <div className="drawer-stack">
             <p className="meta">
-              考生 #{selected.studentId} · 风险等级 {selected.risk}（由切屏事件数推导）
+              考生 #{activeSelected.studentId} · 风险等级 {activeSelected.risk}（由切屏次数推导）
               {selectedKey != null && warnedIds.includes(selectedKey) && ' · 已警告'}
               {selectedKey != null && normalIds.includes(selectedKey) && ' · 已标记正常'}
             </p>
             <div className="answer-grid">
               <div className="answer-box">
                 <div className="label">切屏次数</div>
-                <div className="answer-val">{selected.switchCount} 次</div>
+                <div className="answer-val">{activeSelected.switchCount} 次</div>
               </div>
               <div className="answer-box">
                 <div className="label">风险事件</div>
-                <div className="answer-val">{selected.riskCount} 次</div>
+                <div className="answer-val">{activeSelected.riskCount} 次</div>
               </div>
               <div className="answer-box">
                 <div className="label">监控事件</div>
-                <div className="answer-val">{selected.eventCount} 条</div>
+                <div className="answer-val">{activeSelected.eventCount} 条</div>
               </div>
               <div className="answer-box">
                 <div className="label">作答状态</div>
-                <div className="answer-val">{RECORD_STATUS_LABEL[selected.status]}</div>
+                <div className="answer-val">{RECORD_STATUS_LABEL[activeSelected.status]}</div>
               </div>
             </div>
             <div>
@@ -648,13 +662,13 @@ const Proctoring = () => {
               )}
             </div>
             <Space>
-              <Button type="primary" danger onClick={() => handleWarn(selected)}>
+              <Button type="primary" danger onClick={() => handleWarn(activeSelected)}>
                 发送警告
               </Button>
-              <Button danger onClick={() => handleForceSubmit(selected)}>
+              <Button danger onClick={() => handleForceSubmit(activeSelected)}>
                 强制交卷
               </Button>
-              <Button onClick={() => handleMarkNormal(selected)}>标记为正常</Button>
+              <Button onClick={() => handleMarkNormal(activeSelected)}>标记为正常</Button>
             </Space>
           </div>
         )}

@@ -105,6 +105,7 @@ async def get_record_answers(db: AsyncSession, record_id: int):
             # 批改进度优先取任务状态，无任务时回退到答案自身的评分来源
             "grading_status": task.status if task else a.grading_source,
             "grading_source": a.grading_source,
+            "has_ai_task": task is not None,
             "ai_score": a.ai_score,
             "ai_feedback": a.ai_feedback,
             "ai_model": a.ai_model,
@@ -188,18 +189,18 @@ async def recalculate_total_score(db: AsyncSession, record_id: int, commit: bool
 async def finalize_record(db: AsyncSession, record_id: int):
     """完成批改：记录状态由 submitted 流转为 graded。
 
-    存在未完成批改的主观题（简答且 grading_source 仍为 pending/failed）时拒绝定档，
-    避免未判题按 0 分计入总分后被锁定。
+    存在未完成批改的题目（简答或客观/填空题 grading_source 仍为 pending/failed）时拒绝定档，
+    避免未判题按 0 分计入总分后被锁定；终评前若总分仍为空则回填重算结果。
 
     :return: 更新后的记录对象；记录不存在时返回 None
-    :raises HTTPException: 400 主观题未批改完
+    :raises HTTPException: 400 存在未完成批改的题目
     """
     result = await db.execute(select(ExamRecord).where(ExamRecord.id == record_id))
     record = result.scalar_one_or_none()
     if not record:
         return None
 
-    # 客观题交卷时已判分，不计入；AI 已出分（ai）的视为已判，教师可事后复核
+    # AI 已出分（ai）或自动/人工已判分（auto/teacher）的视为已判，教师可事后复核
     result = await db.execute(
         select(func.count())
         .select_from(Answer)
@@ -216,6 +217,27 @@ async def finalize_record(db: AsyncSession, record_id: int):
             status_code=400,
             detail=f"还有 {ungraded} 道主观题未完成批改，无法终评",
         )
+
+    ungraded_other = (
+        await db.execute(
+            select(func.count())
+            .select_from(Answer)
+            .join(Question, Answer.question_id == Question.id)
+            .where(
+                Answer.record_id == record_id,
+                Question.type != "essay",
+                Answer.grading_source.in_(["pending", "failed"]),
+            )
+        )
+    ).scalar() or 0
+    if ungraded_other > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"还有 {ungraded_other} 道题目未完成批改，无法终评",
+        )
+
+    if record.score is None:
+        await recalculate_total_score(db, record_id, commit=False)
 
     record.status = "graded"
     await db.commit()
