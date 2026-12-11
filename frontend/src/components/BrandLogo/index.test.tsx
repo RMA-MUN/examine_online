@@ -16,4 +16,14 @@ describe('BrandLogo', () => {
     render(<BrandLogo />);
     expect(screen.queryByText('明鉴')).toBeNull();
   });
+
+  it('使用书院纸墨黛青渐变与暖金点缀', () => {
+    render(<BrandLogo />);
+    const stops = Array.from(document.querySelectorAll('#brand-logo-bg stop')).map((s) =>
+      s.getAttribute('stop-color')
+    );
+    expect(stops).toEqual(['#1E3F3B', '#122825']);
+    const accentPath = document.querySelector('.brand-logo svg > path');
+    expect(accentPath?.getAttribute('stroke')).toBe('#E5A97C');
+  });
 });

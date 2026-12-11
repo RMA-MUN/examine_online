@@ -10,91 +10,110 @@ body,
 }
 
 :root {
-  --color-primary: #2E7D4F;
-  --color-primary-hover: #245F3D;
-  --color-primary-active: #1B4A2F;
-  --color-primary-light: #E7F2EB;
-  --color-bg: #F0F2F5;
-  --color-surface: #FFFFFF;
-  --color-surface-sunken: #F7F9FB;
-  --color-border: #E4E8EE;
-  --color-divider: #F0F0F0;
-  --color-text: #1A2332;
-  --color-text-secondary: #6B7B8D;
-  --color-text-disabled: #B0B8C2;
-  --color-sidebar-bg: #1A2332;
-  --color-sidebar-hover: #2A3A4E;
-  --color-sidebar-active: #2E7D4F;
-  --color-sidebar-text: #8B9BB4;
-  --color-success: #52C41A;
-  --color-warning: #FAAD14;
-  --color-error: #FF4D4F;
-  --color-info: #2E7D4F;
-  --color-row-hover: #F5F8FC;
-  --color-scroll-thumb: rgba(139, 155, 180, 0.45);
-  --color-scroll-thumb-hover: rgba(107, 123, 141, 0.7);
+  --color-primary: #1E3F3B;
+  --color-primary-solid: #1E3F3B;
+  --color-primary-hover: #16312E;
+  --color-primary-active: #0F2421;
+  --color-primary-light: #E6EEEC;
+  --color-accent: #C45A2C;
+  --color-accent-text: #B44B1E;
+  --color-accent-light: rgba(196, 90, 44, 0.11);
+
+  --color-bg: #F8F6F1;
+  --color-surface: #FFFDF9;
+  --color-surface-sunken: #F2EFE7;
+  --color-border: #E5DFD3;
+  --color-divider: #EDE8DE;
+  --color-text: #1A201E;
+  --color-text-secondary: #5C6460;
+  --color-text-disabled: #9CA39E;
+
+  --color-sidebar-bg: #F2EFE7;
+  --color-sidebar-hover: #E8E3D8;
+  --color-sidebar-active: #1E3F3B;
+  --color-sidebar-text: #5C6460;
+
+  --color-success: #246A4D;
+  --color-warning: #C4721C;
+  --color-error: #B83B2A;
+  --color-info: #1E3F3B;
+
+  --color-row-hover: #F5F2EA;
+  --color-scroll-thumb: rgba(92, 100, 96, 0.35);
+  --color-scroll-thumb-hover: rgba(92, 100, 96, 0.6);
 
   --radius-control: 8px;
   --radius-card: 12px;
   --radius-modal: 16px;
 
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.06);
-  --shadow-card-hover: 0 4px 12px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.06);
-  --shadow-pop: 0 6px 16px rgba(0, 0, 0, 0.08);
-  --shadow-modal: 0 12px 40px rgba(0, 0, 0, 0.12);
+  --shadow-card: 0 1px 2px rgba(26, 32, 30, 0.04), 0 4px 12px rgba(26, 32, 30, 0.03);
+  --shadow-card-hover: 0 6px 20px rgba(26, 32, 30, 0.07), 0 2px 6px rgba(26, 32, 30, 0.04);
+  --shadow-pop: 0 8px 24px rgba(26, 32, 30, 0.08);
+  --shadow-modal: 0 20px 50px rgba(26, 32, 30, 0.12);
+  --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.7);
 
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --font-serif: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', Georgia, serif;
   --font-sans: -apple-system, BlinkMacSystemFont, 'PingFang SC',
-    'Microsoft YaHei', 'Helvetica Neue', sans-serif;
-  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
 
-  /* ---------- 明鉴（Mingjian）主题令牌：后继任务经 ConfigProvider/图表消费 ---------- */
-  --mj-primary: #2E7D4F;
-  --mj-sider-bg: #FFFFFF;
-  --mj-content-bg: #F4F6F4;
-  --mj-border: #E2E8E2;
+  /* ---------- 明鉴「宣纸黛青」主题令牌 ---------- */
+  --mj-primary: #1E3F3B;
+  --mj-accent: #C45A2C;
+  --mj-sider-bg: #F2EFE7;
+  --mj-content-bg: #F8F6F1;
+  --mj-border: #E5DFD3;
 }
 
 /*
- * 暗色令牌。
- * 不是把亮色数值直接反转——暗色下需要更低的饱和度与更高的文本对比：
- * 主文本 12.3:1、次文本 6.6:1、主色 5.1:1（均已实测）。
- * 阴影在深色背景上几乎不可见，改由边框承担层次。
+ * 暗色令牌：「黑曜研墨」
+ * 低饱和度温润炭底 + 清晰层次边框 + 高对比象牙文字与青玉主色。
  */
 :root[data-theme='dark'] {
-  --color-primary: #5FB87E;
-  --color-primary-hover: #4C9A67;
-  --color-primary-active: #35744C;
-  --color-primary-light: #223A2D;
-  --color-bg: #16202C;
-  --color-surface: #1E2A3A;
-  --color-surface-sunken: #24313F;
-  --color-border: #33455C;
-  --color-divider: #2C3B4F;
-  --color-text: #E8EDF3;
-  --color-text-secondary: #9FB0C4;
-  --color-text-disabled: #6B7B8D;
-  --color-sidebar-bg: #131C26;
-  --color-sidebar-hover: #24344A;
-  --color-sidebar-active: #2E7D4F;
-  --color-sidebar-text: #94A6BC;
-  --color-success: #4CAF6D;
-  --color-warning: #E0A030;
+  --color-primary: #6EB5A8;
+  --color-primary-solid: #1E3F3B;
+  --color-primary-hover: #589E91;
+  --color-primary-active: #438277;
+  --color-primary-light: #1F302D;
+  --color-accent: #E07A4F;
+  --color-accent-text: #EA9470;
+  --color-accent-light: rgba(224, 122, 79, 0.15);
+
+  --color-bg: #141413;
+  --color-surface: #1C1C1A;
+  --color-surface-sunken: #242320;
+  --color-border: #302E29;
+  --color-divider: #292723;
+  --color-text: #EDEAE2;
+  --color-text-secondary: #A6A095;
+  --color-text-disabled: #6D685F;
+
+  --color-sidebar-bg: #181816;
+  --color-sidebar-hover: #252420;
+  --color-sidebar-active: #1E3F3B;
+  --color-sidebar-text: #A6A095;
+
+  --color-success: #57B88F;
+  --color-warning: #E09B43;
   --color-error: #E06A58;
-  --color-info: #5FB87E;
-  --color-row-hover: #253346;
-  --color-scroll-thumb: rgba(148, 166, 188, 0.32);
-  --color-scroll-thumb-hover: rgba(159, 176, 196, 0.55);
+  --color-info: #6EB5A8;
 
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.32), 0 1px 2px rgba(0, 0, 0, 0.24);
-  --shadow-card-hover: 0 4px 14px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.3);
-  --shadow-pop: 0 6px 18px rgba(0, 0, 0, 0.4);
-  --shadow-modal: 0 14px 44px rgba(0, 0, 0, 0.52);
+  --color-row-hover: #252420;
+  --color-scroll-thumb: rgba(166, 160, 149, 0.28);
+  --color-scroll-thumb-hover: rgba(166, 160, 149, 0.5);
 
-  --mj-primary: #5FB87E;
-  --mj-sider-bg: #131C26;
-  --mj-content-bg: #16202C;
-  --mj-border: #33455C;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.32), 0 4px 12px rgba(0, 0, 0, 0.22);
+  --shadow-card-hover: 0 8px 24px rgba(0, 0, 0, 0.44);
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --shadow-modal: 0 20px 54px rgba(0, 0, 0, 0.56);
+  --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+
+  --mj-primary: #6EB5A8;
+  --mj-accent: #E07A4F;
+  --mj-sider-bg: #181816;
+  --mj-content-bg: #141413;
+  --mj-border: #302E29;
 }
 
 * {
@@ -110,6 +129,17 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   transition: background-color 0.3s var(--ease-out), color 0.3s var(--ease-out);
+}
+
+/* 极低不透明度宣纸微纹理（离线 SVG data-URI，固定层不随滚动重绘） */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  opacity: 0.022;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 code {
@@ -132,14 +162,12 @@ code {
   background: transparent;
 }
 
-/* Firefox 不支持 ::-webkit-scrollbar，需单独声明 */
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--color-scroll-thumb) transparent;
 }
 
 /* ---------- 键盘可达性 ---------- */
-/* 仅键盘导航时显示焦点环，鼠标点击不出现 */
 :focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
@@ -155,29 +183,68 @@ code {
 
 /* ---------- antd 全局覆盖 ---------- */
 .ant-card {
+  background: var(--color-surface) !important;
+  border-color: var(--color-border) !important;
   border-radius: var(--radius-card) !important;
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-card), var(--card-highlight);
   transition: box-shadow 0.3s var(--ease-out), transform 0.3s var(--ease-out);
+}
+
+.ant-table-wrapper .ant-table {
+  background: var(--color-surface);
 }
 
 .ant-table-thead > tr > th {
   background: var(--color-surface-sunken) !important;
   color: var(--color-text-secondary) !important;
   font-weight: 600;
+  border-bottom-color: var(--color-border) !important;
 }
 
 .ant-table-tbody > tr {
-  transition: background-color 0.2s ease;
+  transition: background-color 0.2s var(--ease-out);
 }
+
+.ant-table-tbody > tr > td {
+  border-bottom-color: var(--color-divider) !important;
+}
+
 .ant-table-tbody > tr:hover > td {
   background: var(--color-row-hover) !important;
 }
 
-.ant-btn:active {
-  transform: scale(0.97);
-}
 .ant-btn {
-  transition: all 0.2s var(--ease-out);
+  transition: transform 0.2s var(--ease-out), background-color 0.2s var(--ease-out),
+    border-color 0.2s var(--ease-out), color 0.2s var(--ease-out);
+}
+
+.ant-btn:active {
+  transform: scale(0.985);
+}
+
+/* 暗色下实心主按钮使用深黛青配白字，保证 >= 8:1 对比度 */
+:root[data-theme='dark'] .ant-btn-primary:not(.ant-btn-dangerous):not(:disabled) {
+  background-color: var(--color-primary-solid);
+  border-color: var(--color-primary-solid);
+  color: #FFFFFF;
+}
+
+:root[data-theme='dark'] .ant-btn-primary:not(.ant-btn-dangerous):not(:disabled):hover {
+  background-color: #28524D;
+  border-color: #28524D;
+  color: #FFFFFF;
+}
+
+/* 暗色下 Checkbox / Radio / Switch 使用深黛青填充 + 青玉边框，保证勾选图标 >= 11:1 与边框可见 */
+:root[data-theme='dark'] .ant-checkbox-checked .ant-checkbox-inner,
+:root[data-theme='dark'] .ant-radio-checked .ant-radio-inner {
+  background-color: var(--color-primary-solid) !important;
+  border-color: var(--color-primary) !important;
+}
+
+:root[data-theme='dark'] .ant-switch.ant-switch-checked {
+  background-color: var(--color-primary-solid) !important;
+  box-shadow: inset 0 0 0 1px var(--color-primary);
 }
 
 .ant-input,
@@ -186,20 +253,20 @@ code {
   border-radius: var(--radius-control) !important;
 }
 
-/* ---------- 页面切换动画 ---------- */
-/* keyframes 定义在 PageTransition/index.css，此处不重复 */
+.ant-modal .ant-modal-content,
+.ant-drawer .ant-drawer-content {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
 
 /* 侧边栏菜单过渡 */
 .ant-menu-item {
-  transition: all 0.2s ease;
-}
-.ant-menu-item-selected {
-  box-shadow: 0 2px 8px rgba(46, 125, 79, 0.35);
+  transition: background-color 0.2s var(--ease-out), color 0.2s var(--ease-out);
 }
 
 /* 表格分页 hover */
 .ant-pagination-item {
-  transition: all 0.2s ease;
+  transition: transform 0.2s var(--ease-out), border-color 0.2s var(--ease-out);
 }
 .ant-pagination-item:hover {
   transform: translateY(-1px);
@@ -207,10 +274,10 @@ code {
 
 /* Tag 过渡 */
 .ant-tag {
-  transition: all 0.2s ease;
+  transition: background-color 0.2s var(--ease-out), color 0.2s var(--ease-out);
 }
 
-/* 表单校验失败：输入框抖动（spec 3.3 状态反馈） */
+/* 表单校验失败：输入框抖动 */
 .ant-form-item-has-error .ant-input,
 .ant-form-item-has-error .ant-input-affix-wrapper,
 .ant-form-item-has-error .ant-select-selector {
@@ -234,6 +301,7 @@ code {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  body,
   .page-transition,
   .ant-card,
   .ant-btn,
