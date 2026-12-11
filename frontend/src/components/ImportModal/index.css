@@ -3,8 +3,8 @@
   margin-bottom: 16px;
   padding: 16px;
   border-radius: var(--radius-control);
-  background: rgba(46, 158, 107, 0.1);
-  border: 1px solid rgba(46, 158, 107, 0.24);
+  background: rgba(36, 106, 77, 0.1);
+  border: 1px solid rgba(36, 106, 77, 0.24);
 }
 
 .import-result-title {

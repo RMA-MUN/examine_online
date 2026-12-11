@@ -6,11 +6,13 @@
 }
 
 .mj-proctoring .title-lg {
-  font-size: 21px;
-  font-weight: 650;
-  letter-spacing: -0.018em;
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   margin: 0;
   color: var(--color-text);
+  text-wrap: balance;
 }
 
 .mj-proctoring .title-sm {
@@ -165,21 +167,21 @@
 }
 
 .mj-proctoring .pill-ok {
-  background: rgba(46, 158, 107, 0.12);
-  color: #2e9e6b;
-  border-color: rgba(46, 158, 107, 0.24);
+  background: rgba(36, 106, 77, 0.1);
+  color: var(--color-success);
+  border-color: rgba(36, 106, 77, 0.22);
 }
 
 .mj-proctoring .pill-warn {
-  background: rgba(225, 112, 31, 0.12);
-  color: #e1701f;
-  border-color: rgba(225, 112, 31, 0.3);
+  background: var(--color-accent-light);
+  color: var(--color-accent-text);
+  border-color: rgba(196, 90, 44, 0.26);
 }
 
 .mj-proctoring .pill-danger {
-  background: rgba(224, 82, 82, 0.12);
-  color: #e05252;
-  border-color: rgba(224, 82, 82, 0.3);
+  background: rgba(184, 59, 42, 0.12);
+  color: var(--color-error);
+  border-color: rgba(184, 59, 42, 0.26);
 }
 
 .mj-proctoring .pill-info {
@@ -369,7 +371,7 @@
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.06em;
-  color: #2e9e6b;
+  color: var(--color-success);
 }
 
 .mj-proctoring .tile-live i {
@@ -441,13 +443,13 @@
 }
 
 .mj-proctoring .feed-ico.ico-danger {
-  background: rgba(224, 82, 82, 0.14);
-  color: #e05252;
+  background: rgba(184, 59, 42, 0.12);
+  color: var(--color-error);
 }
 
 .mj-proctoring .feed-ico.ico-warn {
-  background: rgba(225, 112, 31, 0.14);
-  color: #e1701f;
+  background: var(--color-accent-light);
+  color: var(--color-accent-text);
 }
 
 .mj-proctoring .feed-ico.ico-info {
@@ -531,7 +533,7 @@
 }
 
 .mj-proctoring .tl-item.ok::before {
-  background: #2e9e6b;
+  background: var(--color-success);
 }
 
 .mj-proctoring .tl-t {
@@ -569,7 +571,7 @@
 }
 
 .mj-proctoring .hbar-track i.high {
-  background: linear-gradient(90deg, var(--color-primary), #2e9e6b);
+  background: linear-gradient(90deg, var(--color-primary), var(--color-success));
 }
 
 .mj-proctoring .hbar-val {

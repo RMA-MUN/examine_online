@@ -617,3 +617,10 @@ test('试卷未加载时隐藏页不触发保存，加载后 flush 保存已加�
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
   }
 });
+
+it('答题卡题干区不重复渲染 QuestionRenderer 的 .question-card-head', async () => {
+  const { container } = renderTaking();
+  expect(await screen.findByText('《数据结构与算法》期中考试')).toBeInTheDocument();
+  expect(container.querySelector('.q-card .q-head')).not.toBeNull();
+  expect(container.querySelector('.q-card .question-card-head')).toBeNull();
+});

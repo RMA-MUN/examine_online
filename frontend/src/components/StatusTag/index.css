@@ -4,6 +4,7 @@
   gap: 6px;
   padding: 2px 10px;
   border-radius: 999px;
+  border: 1px solid transparent;
   font-size: 12px;
   line-height: 20px;
   font-weight: 500;
@@ -11,45 +12,70 @@
 }
 
 .status-tag-dot {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   flex: none;
   /* 继承标签文字色，暗色覆盖时圆点自动跟随 */
   background: currentColor;
 }
 
-.status-tag-blue { background: rgba(61, 90, 128, 0.1); color: #3D5A80; }
-.status-tag-green { background: rgba(82, 196, 26, 0.12); color: #389E0D; }
-.status-tag-gray { background: rgba(139, 155, 180, 0.15); color: #6B7B8D; }
-.status-tag-orange { background: rgba(250, 140, 22, 0.12); color: #D46B08; }
-.status-tag-red { background: rgba(255, 77, 79, 0.1); color: #CF1322; }
+.status-tag-blue {
+  background: rgba(30, 63, 59, 0.08);
+  border-color: rgba(30, 63, 59, 0.16);
+  color: #1E3F3B;
+}
 
-/*
- * 暗色下深色文字在深底上完全不可读（实测蓝色仅 2.05:1）。
- * 这里换成提亮后的色值，五种状态在深色表面上均 ≥ 6:1。
- */
+.status-tag-green {
+  background: rgba(36, 106, 77, 0.1);
+  border-color: rgba(36, 106, 77, 0.18);
+  color: #246A4D;
+}
+
+.status-tag-gray {
+  background: rgba(92, 100, 96, 0.1);
+  border-color: rgba(92, 100, 96, 0.16);
+  color: #5C6460;
+}
+
+.status-tag-orange {
+  background: rgba(196, 90, 44, 0.11);
+  border-color: rgba(196, 90, 44, 0.22);
+  color: #B44B1E;
+}
+
+.status-tag-red {
+  background: rgba(184, 59, 42, 0.1);
+  border-color: rgba(184, 59, 42, 0.2);
+  color: #B83B2A;
+}
+
 :root[data-theme='dark'] .status-tag-blue {
-  background: rgba(107, 158, 207, 0.16);
-  color: #8FB8DE;
+  background: rgba(110, 181, 168, 0.14);
+  border-color: rgba(110, 181, 168, 0.24);
+  color: #82C4B8;
 }
 
 :root[data-theme='dark'] .status-tag-green {
-  background: rgba(76, 175, 109, 0.16);
-  color: #6FD08C;
+  background: rgba(87, 184, 143, 0.15);
+  border-color: rgba(87, 184, 143, 0.24);
+  color: #70C9A4;
 }
 
 :root[data-theme='dark'] .status-tag-gray {
-  background: rgba(159, 176, 196, 0.16);
-  color: #A8B8CA;
+  background: rgba(166, 160, 149, 0.14);
+  border-color: rgba(166, 160, 149, 0.22);
+  color: #B5AFA4;
 }
 
 :root[data-theme='dark'] .status-tag-orange {
-  background: rgba(224, 160, 48, 0.16);
-  color: #F0A868;
+  background: rgba(224, 122, 79, 0.15);
+  border-color: rgba(224, 122, 79, 0.26);
+  color: #EA9470;
 }
 
 :root[data-theme='dark'] .status-tag-red {
-  background: rgba(224, 106, 88, 0.16);
-  color: #F08C7E;
+  background: rgba(224, 106, 88, 0.15);
+  border-color: rgba(224, 106, 88, 0.26);
+  color: #EA897B;
 }

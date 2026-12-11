@@ -96,12 +96,20 @@ const MingjianLayout = () => {
 
   return (
     <Layout className="mj-layout">
-      <Sider className="mj-sider" width={236} style={{ background: siderBg }}>
+      <Sider
+        className="mj-sider"
+        width={236}
+        breakpoint="lg"
+        collapsedWidth={0}
+        style={{ background: siderBg }}
+      >
         <div className="mj-brand">
-          <span className="mj-brand-mark">明</span>
+          <span className="mj-brand-mark" aria-hidden="true">
+            明
+          </span>
           <span className="mj-brand-text">
             <span className="mj-brand-name">明鉴</span>
-            <span className="mj-brand-sub">Exam &amp; Grading</span>
+            <span className="mj-brand-sub">EXAM &amp; GRADING</span>
           </span>
         </div>
         <Menu

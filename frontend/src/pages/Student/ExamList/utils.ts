@@ -1,12 +1,12 @@
 import type { Exam } from '../../../types/exam';
 
 export const EXAM_CARD_COLORS: [string, string][] = [
-  ['#3D5A80', '#4A6B94'],
-  ['#4E8D8C', '#5FA8A7'],
-  ['#7A6F9B', '#9488B4'],
-  ['#A05B6D', '#B87A89'],
-  ['#8C6D5B', '#A6897A'],
-  ['#5B7C99', '#7195B2'],
+  ['#1E3F3B', '#2E5A54'],
+  ['#C45A2C', '#D6744A'],
+  ['#3B666B', '#4F8086'],
+  ['#7A634E', '#947B64'],
+  ['#246A4D', '#358463'],
+  ['#8C4A32', '#A66147'],
 ];
 
 export type ExamDisplayStatus = 'not_taken' | 'ongoing' | 'finished';

@@ -6,7 +6,7 @@ import Login from './pages/Login';
 import MingjianLayout from './components/MingjianLayout';
 import useAuthStore from './store/auth';
 import useThemeStore, { applyThemeMode } from './store/theme';
-import { getMingjianAntdTokens, MINGJIAN_LIGHT } from './theme/mingjian';
+import { getMingjianAntdTokens, MINGJIAN_DARK, MINGJIAN_LIGHT } from './theme/mingjian';
 import type { Role } from './store/navigation';
 
 // 管理员页面
@@ -80,8 +80,9 @@ function App() {
     applyThemeMode(mode);
   }, [mode]);
 
-  // 明鉴主题令牌：主色 / 侧边栏底色统一由此产出（亮色优先，暗色深绿衍生）
+  // 明鉴「书院纸墨」主题令牌：主色 / 纸面 / 侧栏底色统一由此产出
   const mjTokens = getMingjianAntdTokens(mode);
+  const palette = isDark ? MINGJIAN_DARK : MINGJIAN_LIGHT;
 
   return (
     <ConfigProvider
@@ -91,30 +92,30 @@ function App() {
         token: {
           colorPrimary: mjTokens.token.colorPrimary,
           colorInfo: mjTokens.token.colorInfo,
-          colorSuccess: isDark ? '#4CAF6D' : '#52C41A',
-          colorWarning: isDark ? '#E0A030' : '#FAAD14',
-          colorError: isDark ? '#E06A58' : '#FF4D4F',
-          colorTextBase: isDark ? '#E8EDF3' : '#1A2332',
-          colorBgBase: isDark ? '#1E2A3A' : '#FFFFFF',
-          colorBgLayout: isDark ? '#16202C' : '#F0F2F5',
-          colorBorder: isDark ? '#33455C' : '#E4E8EE',
+          colorSuccess: isDark ? '#57B88F' : '#246A4D',
+          colorWarning: isDark ? '#E09B43' : '#C4721C',
+          colorError: isDark ? '#E06A58' : '#B83B2A',
+          colorTextBase: palette.text,
+          colorBgBase: palette.surfaceBg,
+          colorBgLayout: palette.contentBg,
+          colorBorder: palette.border,
           borderRadius: 8,
           fontFamily:
-            "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', sans-serif",
+            "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif",
         },
         components: {
           Layout: {
             siderBg: mjTokens.layout.siderBg,
-            headerBg: isDark ? '#1E2A3A' : '#FFFFFF',
+            headerBg: palette.surfaceBg,
             headerHeight: 64,
-            bodyBg: isDark ? '#16202C' : '#F0F2F5',
+            bodyBg: palette.contentBg,
           },
           Menu: {
-            darkItemBg: isDark ? '#131C26' : '#1A2332',
-            darkItemColor: isDark ? '#94A6BC' : '#8B9BB4',
-            darkItemHoverBg: isDark ? '#24344A' : '#2A3A4E',
-            darkItemHoverColor: '#FFFFFF',
-            // 选中项白字：用深绿保证对比度（暗色 accent #5FB87E 配白字仅 ~2.4:1）
+            darkItemBg: MINGJIAN_DARK.siderBg,
+            darkItemColor: MINGJIAN_DARK.textSecondary,
+            darkItemHoverBg: '#252420',
+            darkItemHoverColor: MINGJIAN_DARK.text,
+            // 兜底白字态用深黛青保证对比度；MingjianLayout 中统一覆盖为柔和底 + 书签竖条
             darkItemSelectedBg: MINGJIAN_LIGHT.primary,
             darkItemSelectedColor: '#FFFFFF',
             itemBorderRadius: 8,
@@ -122,12 +123,24 @@ function App() {
           },
           Card: { borderRadiusLG: 12 },
           Button: { borderRadius: 8, borderRadiusLG: 8, borderRadiusSM: 6 },
+          Checkbox: {
+            colorPrimary: isDark ? MINGJIAN_DARK.solidPrimary : MINGJIAN_LIGHT.primary,
+            colorPrimaryHover: isDark ? '#28524D' : MINGJIAN_LIGHT.primaryHover,
+          },
+          Radio: {
+            colorPrimary: isDark ? MINGJIAN_DARK.solidPrimary : MINGJIAN_LIGHT.primary,
+            colorPrimaryHover: isDark ? '#28524D' : MINGJIAN_LIGHT.primaryHover,
+          },
+          Switch: {
+            colorPrimary: isDark ? MINGJIAN_DARK.solidPrimary : MINGJIAN_LIGHT.primary,
+            colorPrimaryHover: isDark ? '#28524D' : MINGJIAN_LIGHT.primaryHover,
+          },
           Input: { borderRadius: 8, borderRadiusLG: 8, borderRadiusSM: 6 },
           Select: { borderRadius: 8, borderRadiusLG: 8, borderRadiusSM: 6 },
           Modal: { borderRadiusLG: 16 },
           Table: {
-            headerBg: isDark ? '#24313F' : '#f7f9fb',
-            headerSplitColor: isDark ? '#33455C' : '#E4E8EE',
+            headerBg: isDark ? MINGJIAN_DARK.sunkenBg : MINGJIAN_LIGHT.siderBg,
+            headerSplitColor: palette.border,
           },
           Tag: { borderRadiusSM: 6 },
         },

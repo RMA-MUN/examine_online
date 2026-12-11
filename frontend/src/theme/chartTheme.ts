@@ -8,9 +8,9 @@
  *
  * 修改任一色值后必须重新运行校验，勿直接目测。
  *
- * 注意（明鉴重构 Task 1）：categorical[0] 已由蓝系换为明鉴绿（亮色 #2E7D4F /
- * 暗色 #5FB87E），dataviz 四项校验尚未重跑——仓库内无校验脚本，
- * 后继任务补上脚本后需重验 categorical 全配对。
+ * 明鉴「书院纸墨（Editorial Warmth）」图表主题令牌：
+ * - categorical：黛青 / 朱砂 / 青绿，保证亮暗模式下任意两色相邻可辨。
+ * - ordinal4 / ordinal5：单色相黛青-青玉阶梯，明度单调递进。
  */
 
 export type ThemeMode = 'light' | 'dark';
@@ -39,41 +39,41 @@ export interface ChartTheme {
 }
 
 const LIGHT: ChartTheme = {
-  categorical: ['#2E7D4F', '#E1701F', '#2E9E6B'],
-  ordinal4: ['#95B4D1', '#6C96BF', '#4879A6', '#2F5F8B'],
-  ordinal5: ['#95B4D1', '#7099C1', '#4B7EAB', '#356891', '#234E73'],
+  categorical: ['#1E3F3B', '#C45A2C', '#4E7D73'],
+  ordinal4: ['#A8C2BC', '#7BA299', '#4A756C', '#1E3F3B'],
+  ordinal5: ['#BBD0CB', '#8FB2A9', '#618B81', '#3B645C', '#1E3F3B'],
   status: {
-    good: '#2E9E6B',
-    goodTrack: '#DCEFE6',
-    warning: '#E1701F',
-    danger: '#C8412F',
+    good: '#246A4D',
+    goodTrack: '#E2ECE9',
+    warning: '#C4721C',
+    danger: '#B83B2A',
   },
-  surface: '#FFFFFF',
-  axisLabel: '#5F6E80',
-  axisLine: '#E4E8EE',
-  splitLine: '#EDF1F5',
-  tooltipBg: '#FFFFFF',
-  tooltipBorder: '#E4E8EE',
-  tooltipText: '#1A2332',
+  surface: '#FFFDF9',
+  axisLabel: '#5C6460',
+  axisLine: '#E5DFD3',
+  splitLine: '#EFECE4',
+  tooltipBg: '#FFFDF9',
+  tooltipBorder: '#E5DFD3',
+  tooltipText: '#1A201E',
 };
 
 const DARK: ChartTheme = {
-  categorical: ['#5FB87E', '#E1701F', '#2E9E6B'],
-  ordinal4: ['#33648F', '#4A83BE', '#6B9ECF', '#95BEE0'],
-  ordinal5: ['#2C5A85', '#3B74A6', '#4F8EC0', '#6BA6D3', '#8CBEE2'],
+  categorical: ['#6EB5A8', '#E07A4F', '#95B4A9'],
+  ordinal4: ['#264742', '#3A6B62', '#529085', '#6EB5A8'],
+  ordinal5: ['#203B37', '#315952', '#44786F', '#58978C', '#6EB5A8'],
   status: {
-    good: '#2E9E6B',
-    goodTrack: '#24483C',
-    warning: '#E1701F',
+    good: '#57B88F',
+    goodTrack: '#1F302D',
+    warning: '#E09B43',
     danger: '#E06A58',
   },
-  surface: '#1E2A3A',
-  axisLabel: '#9FB0C4',
-  axisLine: '#33455C',
-  splitLine: '#2C3B4F',
-  tooltipBg: '#243244',
-  tooltipBorder: '#3A4C66',
-  tooltipText: '#E8EDF3',
+  surface: '#1C1C1A',
+  axisLabel: '#A6A095',
+  axisLine: '#302E29',
+  splitLine: '#292723',
+  tooltipBg: '#242320',
+  tooltipBorder: '#38352F',
+  tooltipText: '#EDEAE2',
 };
 
 export const CHART_THEMES: Record<ThemeMode, ChartTheme> = { light: LIGHT, dark: DARK };

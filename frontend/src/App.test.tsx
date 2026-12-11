@@ -1,12 +1,24 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import { Checkbox, Radio, Switch } from 'antd';
 import App from './App';
 import useAuthStore from './store/auth';
+import useThemeStore from './store/theme';
 import type { UserRole } from './types/user';
 
-vi.mock('./pages/Dashboard', () => ({
-  __esModule: true,
-  default: () => <div>Dashboard Page</div>,
-}));
+vi.mock('./pages/Dashboard', async () => {
+  const { Checkbox, Radio, Switch } = await import('antd');
+  return {
+    __esModule: true,
+    default: () => (
+      <div>
+        Dashboard Page
+        <Checkbox checked />
+        <Radio checked />
+        <Switch checked />
+      </div>
+    ),
+  };
+});
 vi.mock('./pages/Admin/UserManage', () => ({
   __esModule: true,
   default: () => <div>UserManage Page</div>,
@@ -52,6 +64,9 @@ const setupAuth = (role: UserRole) => {
 beforeEach(() => {
   localStorage.clear();
   window.history.pushState({}, '', '/');
+  act(() => {
+    useThemeStore.getState().setMode('light');
+  });
   useAuthStore.setState({
     token: null,
     user: null,
@@ -119,4 +134,39 @@ test.each([
   window.history.pushState({}, '', path);
   render(<App />);
   expect(await screen.findByText(text)).toBeInTheDocument();
+});
+
+test('ConfigProvider 在暗色模式下应用黑曜研墨色板且不含旧冷灰蓝底色', async () => {
+  document.head.querySelectorAll('style').forEach((s) => s.remove());
+  act(() => {
+    useThemeStore.getState().setMode('dark');
+  });
+  render(<App />);
+  await screen.findByText('在线考试与阅卷系统');
+  expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+  const injectedCss = Array.from(document.head.querySelectorAll('style'))
+    .map((el) => el.textContent || '')
+    .join('\n')
+    .toLowerCase();
+  expect(injectedCss).toContain('#1c1c1a');
+  expect(injectedCss).not.toContain('#16202c');
+  expect(injectedCss).not.toContain('#1e2a3a');
+});
+
+test('暗色模式下 App ConfigProvider 为 Checkbox / Radio / Switch 注入深黛青色 #1e3f3b', async () => {
+  document.head.querySelectorAll('style').forEach((s) => s.remove());
+  act(() => {
+    useThemeStore.getState().setMode('dark');
+  });
+  setupAuth('student');
+  window.history.pushState({}, '', '/dashboard');
+  render(<App />);
+  await screen.findByText('Dashboard Page');
+  const injectedCss = Array.from(document.head.querySelectorAll('style'))
+    .map((el) => el.textContent || '')
+    .join('\n')
+    .toLowerCase();
+  expect(injectedCss).toMatch(/\.ant-checkbox[^{]*\{[^}]*--ant-color-primary:#1e3f3b/);
+  expect(injectedCss).toMatch(/\.ant-radio[^{]*\{[^}]*--ant-color-primary:#1e3f3b/);
+  expect(injectedCss).toMatch(/\.ant-switch[^{]*\{[^}]*--ant-color-primary:#1e3f3b/);
 });

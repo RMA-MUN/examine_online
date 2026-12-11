@@ -1,4 +1,4 @@
-/* 教师阅卷端（明鉴风）：作用域 .mj-grading，类名与参考 teacher-grading.html 保持一致 */
+/* 教师阅卷端（书院纸墨风）：作用域 .mj-grading */
 .mj-grading {
   display: flex;
   flex-direction: column;
@@ -6,11 +6,13 @@
 }
 
 .mj-grading .title-lg {
-  font-size: 21px;
-  font-weight: 650;
-  letter-spacing: -0.018em;
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   margin: 0;
   color: var(--color-text);
+  text-wrap: balance;
 }
 
 .mj-grading .title-sm {
@@ -178,15 +180,15 @@
 }
 
 .mj-grading .pill-ok {
-  background: rgba(46, 158, 107, 0.12);
-  color: #2e9e6b;
-  border-color: rgba(46, 158, 107, 0.24);
+  background: rgba(36, 106, 77, 0.1);
+  color: var(--color-success);
+  border-color: rgba(36, 106, 77, 0.22);
 }
 
 .mj-grading .pill-warn {
-  background: rgba(225, 112, 31, 0.12);
-  color: #e1701f;
-  border-color: rgba(225, 112, 31, 0.3);
+  background: var(--color-accent-light);
+  color: var(--color-accent-text);
+  border-color: rgba(196, 90, 44, 0.26);
 }
 
 .mj-grading .pill-info {
@@ -212,8 +214,8 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
-  padding: 14px 16px;
+  box-shadow: var(--shadow-card), var(--card-highlight);
+  padding: 15px 17px;
 }
 
 .mj-grading .kpi-num {
@@ -248,8 +250,9 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-card), var(--card-highlight);
   min-width: 0;
+  overflow: hidden;
 }
 
 .mj-grading .panel-head {
@@ -268,6 +271,7 @@
 
 .mj-grading .panel-body.flush {
   padding: 0;
+  overflow-x: auto;
 }
 
 .mj-grading .rail {
@@ -311,7 +315,7 @@
   bottom: 0;
   width: 3px;
   border-radius: 0 3px 3px 0;
-  background: var(--color-primary);
+  background: var(--color-accent);
 }
 
 .mj-grading .queue-item .avatar {
@@ -442,8 +446,8 @@
 }
 
 .mj-grading .pt.on .pt-mark {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
+  background: var(--color-primary-solid);
+  border-color: var(--color-primary-solid);
   color: #fff;
 }
 
@@ -527,14 +531,19 @@
 }
 
 .mj-grading .btn-primary {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
+  background: var(--color-primary-solid);
+  border-color: var(--color-primary-solid);
   color: #fff;
 }
 
 .mj-grading .btn-primary:hover {
   background: var(--color-primary-hover);
   border-color: var(--color-primary-hover);
+}
+
+:root[data-theme='dark'] .mj-grading .btn-primary:hover {
+  background: #28524D;
+  border-color: #28524D;
 }
 
 .mj-grading .btn-secondary {

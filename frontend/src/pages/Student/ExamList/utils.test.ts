@@ -44,4 +44,9 @@ describe('getExamCardColor', () => {
   it('不同标题可得到不同颜色', () => {
     expect(EXAM_CARD_COLORS).toContain(getExamCardColor('期中考试'));
   });
+
+  it('卡片配色采用书院纸墨矿物色系且不含旧冷钢蓝', () => {
+    expect(EXAM_CARD_COLORS[0]).toEqual(['#1E3F3B', '#2E5A54']);
+    expect(EXAM_CARD_COLORS.flat()).not.toContain('#3D5A80');
+  });
 });

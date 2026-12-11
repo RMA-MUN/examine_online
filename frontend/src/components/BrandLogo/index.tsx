@@ -18,8 +18,8 @@ const BrandLogo = ({ size = 32, showName = false }: BrandLogoProps) => (
     >
       <defs>
         <linearGradient id="brand-logo-bg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#2E7D4F" />
-          <stop offset="100%" stopColor="#1E5A37" />
+          <stop offset="0%" stopColor="#1E3F3B" />
+          <stop offset="100%" stopColor="#122825" />
         </linearGradient>
       </defs>
       <rect x="0" y="0" width="48" height="48" rx="13" fill="url(#brand-logo-bg)" />
@@ -32,10 +32,10 @@ const BrandLogo = ({ size = 32, showName = false }: BrandLogoProps) => (
         <path d="M5 31.5 C8 35 14 35 16.5 31.5" />
         <path d="M9.5 28 L9.5 32.5" />
       </g>
-      {/* 对钩顶点 */}
+      {/* 对钩顶点：朱砂暖金点缀 */}
       <path
         d="M40.5 32.8 L43.5 28.8"
-        stroke="#A8D4A0"
+        stroke="#E5A97C"
         strokeWidth="3.2"
         strokeLinecap="round"
         fill="none"

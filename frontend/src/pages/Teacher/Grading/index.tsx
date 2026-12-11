@@ -240,7 +240,23 @@ const Grading = () => {
           </p>
         </div>
         <div className="toolbar">
-          <span className="pill pill-info"><i className="pill-dot" />批次：{examTitle} · {total} 份</span>
+          <span className="pill pill-info"><i className="pill-dot" />{total} 份答卷</span>
+          <Select
+            aria-label="切换考试"
+            style={{ width: 280, maxWidth: '100%' }}
+            placeholder="切换要批改的考试 / 科目"
+            value={examId}
+            onChange={(v: number) => {
+              setExamId(v);
+              setPage(1);
+            }}
+            options={exams.map((e) => ({ label: `${e.title}（ID: ${e.id}）`, value: e.id }))}
+            showSearch
+            optionFilterProp="label"
+          />
+          {examsTotal != null && examsTotal > 100 && (
+            <span className="meta">仅显示前 100，共 {examsTotal} 场</span>
+          )}
         </div>
       </section>
 
@@ -355,29 +371,15 @@ const Grading = () => {
       <div className="panel" style={{ marginTop: 16 }}>
         <div className="panel-head">
           <span className="title-sm">考试与记录（队列数据源）</span>
+          <span className="meta">{examTitle} · 共 {total} 份</span>
         </div>
         <div className="panel-body">
-          <Space style={{ marginBottom: 16 }}>
-            <span>选择考试：</span>
-            {examsTotal != null && examsTotal > 100 && <span className="meta">仅显示前 100，共 {examsTotal} 场考试</span>}
-            <Select
-              style={{ width: 280 }}
-              placeholder="请选择考试"
-              value={examId}
-              onChange={(v: number) => {
-                setExamId(v);
-                setPage(1);
-              }}
-              options={exams.map((e) => ({ label: `${e.title}（ID: ${e.id}）`, value: e.id }))}
-              showSearch
-              optionFilterProp="label"
-            />
-          </Space>
           <Table
             columns={columns}
             dataSource={records}
             loading={recordsLoading}
             rowKey="id"
+            scroll={{ x: 'max-content' }}
             pagination={{
               current: page,
               pageSize,
