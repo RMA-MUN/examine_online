@@ -6,11 +6,13 @@
 }
 
 .mj-analytics .title-lg {
-  font-size: 21px;
-  font-weight: 650;
-  letter-spacing: -0.018em;
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   margin: 0;
   color: var(--color-text);
+  text-wrap: balance;
 }
 
 .mj-analytics .title-sm {
@@ -130,13 +132,13 @@
 }
 
 .mj-analytics .pill-ok {
-  background: rgba(46, 158, 107, 0.12);
-  color: #2e9e6b;
+  background: rgba(36, 106, 77, 0.1);
+  color: var(--color-success);
 }
 
 .mj-analytics .pill-warn {
-  background: rgba(225, 112, 31, 0.12);
-  color: #e1701f;
+  background: var(--color-accent-light);
+  color: var(--color-accent-text);
 }
 
 .mj-analytics .pill-info {
@@ -297,7 +299,7 @@
 }
 
 .mj-analytics .hbar-track i.low {
-  background: #e1701f;
+  background: var(--color-accent);
 }
 
 .mj-analytics .hbar-val {

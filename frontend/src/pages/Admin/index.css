@@ -6,11 +6,13 @@
 }
 
 .mj-admin .title-lg {
-  font-size: 21px;
-  font-weight: 650;
-  letter-spacing: -0.018em;
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   margin: 0;
   color: var(--color-text);
+  text-wrap: balance;
 }
 
 .mj-admin .title-sm {
@@ -175,13 +177,13 @@
 }
 
 .mj-admin .pill-ok {
-  background: rgba(46, 158, 107, 0.12);
-  color: #2e9e6b;
+  background: rgba(36, 106, 77, 0.1);
+  color: var(--color-success);
 }
 
 .mj-admin .pill-warn {
-  background: rgba(225, 112, 31, 0.12);
-  color: #e1701f;
+  background: var(--color-accent-light);
+  color: var(--color-accent-text);
 }
 
 .mj-admin .pill-info {
@@ -272,7 +274,7 @@
 }
 
 .mj-admin .sw[aria-checked='true'] {
-  background: var(--color-primary);
+  background: var(--color-primary-solid);
   border-color: var(--color-primary);
 }
 
@@ -309,13 +311,13 @@
 }
 
 .mj-admin .ico-danger {
-  background: rgba(200, 65, 47, 0.12);
-  color: #c8412f;
+  background: rgba(184, 59, 42, 0.12);
+  color: var(--color-error);
 }
 
 .mj-admin .ico-warn {
-  background: rgba(225, 112, 31, 0.12);
-  color: #e1701f;
+  background: var(--color-accent-light);
+  color: var(--color-accent-text);
 }
 
 .mj-admin .ico-info {
@@ -324,8 +326,8 @@
 }
 
 .mj-admin .ico-ok {
-  background: rgba(46, 158, 107, 0.12);
-  color: #2e9e6b;
+  background: rgba(36, 106, 77, 0.11);
+  color: var(--color-success);
 }
 
 .mj-admin .feed-t {

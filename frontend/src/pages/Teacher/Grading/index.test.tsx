@@ -210,3 +210,25 @@ it('得分列在 score 为 null 时显示待批改', async () => {
   expect(await screen.findByText('李四')).toBeInTheDocument();
   expect(screen.getByText('待批改')).toBeInTheDocument();
 });
+
+it('考试切换下拉框位于顶部 .page-head 便于切换科目且记录表支持横向滚动', async () => {
+  vi.spyOn(examsApi, 'getExams').mockResolvedValueOnce({
+    code: 200,
+    message: 'success',
+    data: {
+      items: [
+        { id: 10, title: '计算机网络期末测验' },
+        { id: 11, title: '操作系统期中考试' },
+      ],
+      total: 2,
+    },
+  } as never);
+  const { container } = renderGrading('/grading?examId=10');
+  await screen.findByText('考试与记录（队列数据源）');
+  const headToolbar = container.querySelector('.page-head .toolbar') as HTMLElement | null;
+  expect(headToolbar).not.toBeNull();
+  const topSelect = headToolbar?.querySelector('.ant-select') as HTMLElement | null;
+  expect(topSelect).not.toBeNull();
+  const tableContent = container.querySelector('.ant-table-content') as HTMLElement | null;
+  expect(tableContent?.style.overflowX).toBe('auto');
+});
