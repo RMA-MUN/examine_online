@@ -514,6 +514,7 @@ const ExamTaking = () => {
                 question={currentQuestion}
                 value={answers[currentQuestion.id]}
                 index={current}
+                hideHeader
                 onChange={(value: AnswerValue) => autoAdvance(currentQuestion, value)}
               />
             )}

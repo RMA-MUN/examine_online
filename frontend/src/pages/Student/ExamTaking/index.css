@@ -1,7 +1,7 @@
-/* 学生考试端（明鉴风）：作用域 .mj-exam，内部类名与参考 student-exam.html 保持一致 */
+/* 学生考试端（书院纸墨风）：作用域 .mj-exam */
 .mj-exam {
   background: var(--color-bg);
-  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
 }
@@ -55,7 +55,8 @@
   position: sticky;
   top: 0;
   z-index: 40;
-  background: var(--color-surface);
+  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -88,23 +89,24 @@
 }
 
 .mj-exam .brand-mark {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 7px;
-  background: var(--color-text);
-  color: var(--color-surface);
+  background: var(--color-primary-solid);
+  color: #FFFDF9;
   display: grid;
   place-items: center;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 600;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 700;
   flex: none;
 }
 
 .mj-exam .exam-name {
-  font-size: 14.5px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
   color: var(--color-text);
 }
 
@@ -167,12 +169,12 @@
 }
 
 .mj-exam .timer.warn {
-  border-color: color-mix(in srgb, var(--color-warning) 45%, var(--color-border));
-  background: color-mix(in srgb, var(--color-warning) 16%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--color-accent) 50%, var(--color-border));
+  background: var(--color-accent-light);
 }
 
 .mj-exam .timer.warn .timer-num {
-  color: color-mix(in srgb, var(--color-warning) 62%, var(--color-text));
+  color: var(--color-accent-text);
 }
 
 .mj-exam .who {
@@ -235,14 +237,19 @@
 }
 
 .mj-exam .btn-primary {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
+  background: var(--color-primary-solid);
+  border-color: var(--color-primary-solid);
   color: #fff;
 }
 
 .mj-exam .btn-primary:hover {
   background: var(--color-primary-hover);
   border-color: var(--color-primary-hover);
+}
+
+:root[data-theme='dark'] .mj-exam .btn-primary:hover {
+  background: #28524D;
+  border-color: #28524D;
 }
 
 .mj-exam .btn-secondary {
@@ -308,8 +315,8 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
-  padding: 22px 24px;
+  box-shadow: var(--shadow-card), var(--card-highlight);
+  padding: 24px 28px;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -323,10 +330,10 @@
 }
 
 .mj-exam .q-no {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--color-text);
 }
 
@@ -396,7 +403,7 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-card), var(--card-highlight);
 }
 
 .mj-exam .panel-head {
@@ -451,14 +458,14 @@
 }
 
 .mj-exam .sheet button.flag {
-  border-color: color-mix(in srgb, var(--color-warning) 55%, var(--color-border));
-  color: color-mix(in srgb, var(--color-warning) 62%, var(--color-text));
-  background: color-mix(in srgb, var(--color-warning) 16%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--color-accent) 55%, var(--color-border));
+  color: var(--color-accent-text);
+  background: var(--color-accent-light);
 }
 
 .mj-exam .sheet button.cur {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
+  background: var(--color-primary-solid);
+  border-color: var(--color-primary-solid);
   color: #fff;
   font-weight: 600;
 }
@@ -490,13 +497,13 @@
 }
 
 .mj-exam .legend i.cur {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
+  background: var(--color-primary-solid);
+  border-color: var(--color-primary-solid);
 }
 
 .mj-exam .legend i.flag {
-  background: color-mix(in srgb, var(--color-warning) 16%, var(--color-surface));
-  border-color: color-mix(in srgb, var(--color-warning) 55%, var(--color-border));
+  background: var(--color-accent-light);
+  border-color: color-mix(in srgb, var(--color-accent) 55%, var(--color-border));
 }
 
 .mj-exam .rule {
@@ -527,5 +534,11 @@
 
   .mj-exam .sheet {
     grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .mj-exam .sheet {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }

@@ -17,9 +17,10 @@ interface QuestionRendererProps {
   value?: AnswerValue;
   onChange?: (value: AnswerValue) => void;
   index?: number;
+  hideHeader?: boolean;
 }
 
-const QuestionRenderer = ({ question, value, onChange, index = 0 }: QuestionRendererProps) => {
+const QuestionRenderer = ({ question, value, onChange, index = 0, hideHeader = false }: QuestionRendererProps) => {
   const { type, content, options, score } = question;
   const typeInfo = typeMap[type] || { text: type, color: 'default' };
 
@@ -76,11 +77,13 @@ const QuestionRenderer = ({ question, value, onChange, index = 0 }: QuestionRend
 
   return (
     <div className="question-card">
-      <div className="question-card-head">
-        <span className="question-card-index">第 {index + 1} 题</span>
-        <Tag color={typeInfo.color}>{typeInfo.text}</Tag>
-        <Tag>{score} 分</Tag>
-      </div>
+      {!hideHeader && (
+        <div className="question-card-head">
+          <span className="question-card-index">第 {index + 1} 题</span>
+          <Tag color={typeInfo.color}>{typeInfo.text}</Tag>
+          <Tag>{score} 分</Tag>
+        </div>
+      )}
       <div className="question-card-content">{content}</div>
       <div className="question-card-options">{renderAnswerInput()}</div>
     </div>
