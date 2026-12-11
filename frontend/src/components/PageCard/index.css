@@ -2,13 +2,13 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-card), var(--card-highlight);
   padding: 24px;
-  transition: box-shadow 0.3s var(--ease-out);
+  transition: box-shadow 0.3s var(--ease-out), border-color 0.3s var(--ease-out);
 }
 
 .page-card:hover {
-  box-shadow: var(--shadow-card-hover);
+  box-shadow: var(--shadow-card-hover), var(--card-highlight);
 }
 
 /* 抽屉内的答题卡：逐题堆叠，去掉悬停位移以免长列表跳动 */

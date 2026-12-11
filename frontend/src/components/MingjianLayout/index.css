@@ -3,11 +3,19 @@
   overflow: hidden;
 }
 
-/* 浅色侧边栏：消费 Task 1 令牌 --mj-sider-bg，覆盖旧深色菜单底 */
+/* 书院亚麻侧边栏 */
 .mj-sider {
   background: var(--mj-sider-bg) !important;
   border-right: 1px solid var(--mj-border);
-  overflow: hidden;
+}
+
+.mj-sider .ant-layout-sider-zero-width-trigger {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-left: 0;
+  box-shadow: var(--shadow-card);
+  top: 12px;
 }
 
 .mj-sider .ant-layout-sider-children {
@@ -19,25 +27,40 @@
 .mj-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   height: 64px;
   padding: 0 20px;
   white-space: nowrap;
   border-bottom: 1px solid var(--mj-border);
 }
 
+/* 印章式方形徽标 + 朱砂右下角微印 */
 .mj-brand-mark {
+  position: relative;
   flex: none;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
-  background: var(--mj-primary);
-  color: #fff;
-  font-size: 16px;
+  border-radius: 7px;
+  background: var(--color-primary-solid);
+  color: #FFFDF9;
+  font-family: var(--font-serif);
+  font-size: 17px;
   font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.mj-brand-mark::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--color-accent);
 }
 
 .mj-brand-text {
@@ -48,13 +71,17 @@
 }
 
 .mj-brand-name {
-  font-size: 15px;
+  font-family: var(--font-serif);
+  font-size: 16px;
   font-weight: 700;
+  letter-spacing: 0.04em;
   color: var(--color-text);
 }
 
 .mj-brand-sub {
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
   color: var(--color-text-secondary);
 }
 
@@ -62,24 +89,35 @@
   flex: 1;
   border-inline-end: none !important;
   background: transparent;
-  padding: 8px 0;
+  padding: 10px 0;
   overflow-y: auto;
   min-height: 0;
 }
 
-/* active 项：柔和底 + 左侧 2px accent 竖条 */
+.mj-sider .ant-menu-item-group-title {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: var(--color-text-disabled);
+  padding: 12px 20px 4px;
+}
+
+/* 选中项：亮暗模式统一使用柔和底 + 左侧 3px 书签竖条，去掉生硬阴影 */
 .mj-sider .ant-menu-item {
   position: relative;
+  margin-block: 3px;
 }
 
 .mj-sider .ant-menu-light .ant-menu-item-selected {
-  background: rgba(46, 125, 79, 0.1);
+  background: rgba(30, 63, 59, 0.09);
   color: var(--mj-primary);
   font-weight: 600;
 }
 
 :root[data-theme='dark'] .mj-sider .ant-menu-dark .ant-menu-item-selected {
-  background: rgba(95, 184, 126, 0.16);
+  background: rgba(110, 181, 168, 0.14);
+  color: var(--mj-primary);
+  font-weight: 600;
 }
 
 .mj-sider .ant-menu-item-selected::before {
@@ -88,10 +126,10 @@
   left: 0;
   top: 50%;
   transform: translateY(-50%);
-  width: 2px;
+  width: 3px;
   height: 18px;
-  border-radius: 0 2px 2px 0;
-  background: var(--mj-primary);
+  border-radius: 0 3px 3px 0;
+  background: var(--mj-accent);
 }
 
 .mj-side-foot {
@@ -100,36 +138,50 @@
   gap: 10px;
   padding: 12px 20px;
   border-top: 1px solid var(--mj-border);
+  background: color-mix(in srgb, var(--mj-sider-bg) 70%, var(--color-surface));
 }
 
 .mj-side-foot-name {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 13.5px;
+  font-weight: 550;
   color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mj-side-foot-role {
-  font-size: 12px;
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
   color: var(--color-text-secondary);
+  white-space: nowrap;
 }
 
 .mj-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 20px;
+  padding: 0 24px;
   border-bottom: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-surface) 88%, transparent) !important;
+  backdrop-filter: blur(12px);
 }
 
 .mj-header-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .mj-theme-toggle {
   color: var(--color-text-secondary);
   font-size: 16px;
+}
+
+.mj-theme-toggle:hover {
+  color: var(--color-primary);
+  background: var(--color-primary-light) !important;
 }
 
 .mj-user {
@@ -138,12 +190,17 @@
   cursor: pointer;
   padding: 4px 6px;
   border-radius: var(--radius-control);
+  transition: background-color 0.2s var(--ease-out);
+}
+
+.mj-user:hover {
+  background: var(--color-surface-sunken);
 }
 
 .mj-content {
-  height: calc(100dvh - 64px - 48px);
+  height: calc(100dvh - 64px - 44px);
   overflow-y: auto;
-  padding: 24px;
+  padding: 24px 28px;
 }
 
 .mj-content-inner {
@@ -152,12 +209,24 @@
 }
 
 .mj-footer {
-  height: 48px;
+  height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
   color: var(--color-text-secondary);
-  border-top: 1px solid var(--color-border);
+  background: transparent !important;
+  border-top: 1px solid var(--color-divider);
   padding: 0;
+}
+
+@media (max-width: 767px) {
+  .mj-content {
+    padding: 16px;
+  }
+
+  .mj-header {
+    padding: 0 16px;
+  }
 }
