@@ -10,6 +10,7 @@ body,
 }
 
 :root {
+  color-scheme: light;
   --color-primary: #1E3F3B;
   --color-primary-solid: #1E3F3B;
   --color-primary-hover: #16312E;
@@ -71,6 +72,7 @@ body,
  * 低饱和度温润炭底 + 清晰层次边框 + 高对比象牙文字与青玉主色。
  */
 :root[data-theme='dark'] {
+  color-scheme: dark;
   --color-primary: #6EB5A8;
   --color-primary-solid: #1E3F3B;
   --color-primary-hover: #589E91;
@@ -251,6 +253,20 @@ code {
 .ant-input-affix-wrapper,
 .ant-select-selector {
   border-radius: var(--radius-control) !important;
+}
+
+/* 屏蔽浏览器自动填充（:-webkit-autofill）默认浅蓝底色与黑字，避免暗色主题下输入框内嵌白块 */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active,
+textarea:-webkit-autofill,
+textarea:-webkit-autofill:hover,
+textarea:-webkit-autofill:focus,
+select:-webkit-autofill {
+  -webkit-text-fill-color: var(--color-text) !important;
+  caret-color: var(--color-text);
+  transition: background-color 99999s ease-in-out 99999s, color 99999s ease-in-out 99999s;
 }
 
 .ant-modal .ant-modal-content,
