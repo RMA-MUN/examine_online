@@ -332,16 +332,22 @@ const Analytics = () => {
             {scores != null && <span className="meta">（共 {total} 人参考）</span>}
             {examTotal != null && examTotal > 100 && <span className="meta">仅显示前 100，共 {examTotal} 场考试</span>}
           </p>
-          {ungradedCount > 0 && (
-            <Tag color="warning" style={{ marginTop: 4 }}>
-              {ungradedCount} 份待出分
-            </Tag>
+          {(ungradedCount > 0 || classFiltered) && (
+            <div className="head-status">
+              {ungradedCount > 0 && <Tag color="warning">{ungradedCount} 份待出分</Tag>}
+              {classFiltered && (
+                <span className="meta" id="export-scope-note">
+                  当前已按班级筛选，导出与报告仍为全部班级
+                </span>
+              )}
+            </div>
           )}
         </div>
         <div className="toolbar">
           <Select
+            id="analytics-exam-select"
             aria-label="选择考试"
-            style={{ width: 250 }}
+            style={{ width: 240, maxWidth: '100%' }}
             value={examId ?? undefined}
             onChange={(v) => {
               setExamId(v);
@@ -350,17 +356,13 @@ const Analytics = () => {
             options={examList.map((e) => ({ value: e.id, label: e.title }))}
           />
           <Select
+            id="analytics-class-select"
             aria-label="选择班级"
-            style={{ width: 150 }}
+            style={{ width: 140, maxWidth: '100%' }}
             value={classFilter}
             onChange={setClassFilter}
             options={classOptions}
           />
-          {classFiltered && (
-            <span className="meta" id="export-scope-note">
-              当前已按班级筛选，导出与报告仍为全部班级
-            </span>
-          )}
           <Button loading={exporting} onClick={handleExport}>
             导出成绩单
           </Button>
@@ -388,7 +390,7 @@ const Analytics = () => {
         </div>
       </section>
 
-      <section className="cols" aria-label="分数分布">
+      <section className="cols-equal" aria-label="分数分布">
         <div className="panel">
           <div className="panel-head">
             <span className="title-sm">分数段分布</span>
@@ -492,13 +494,13 @@ const Analytics = () => {
         </div>
       </section>
 
-      <section className="cols" aria-label="题目质量">
+      <section aria-label="题目质量">
         <div className="panel">
           <div className="panel-head">
             <span className="title-sm">题目质量分析</span>
             <span className="meta">难度系数 P · 区分度 D</span>
           </div>
-          <div className="panel-body flush">
+          <div className="panel-body flush quality-scroll">
             {items.length === 0 ? (
               <EmptyState
                 title={analyticsLoading ? '加载中...' : '暂无题目统计'}
@@ -548,6 +550,9 @@ const Analytics = () => {
             )}
           </div>
         </div>
+      </section>
+
+      <section className="cols-half" aria-label="知识点与班级对比">
         <div className="panel">
           <div className="panel-head">
             <span className="title-sm">知识点掌握度</span>
@@ -579,9 +584,6 @@ const Analytics = () => {
             )}
           </div>
         </div>
-      </section>
-
-      <section className="cols" aria-label="班级对比">
         <div className="panel">
           <div className="panel-head">
             <span className="title-sm">班级对比</span>

@@ -334,3 +334,42 @@ it('全待出分班级仍出现在下拉中且不画成 0 分', async () => {
   expect(screen.getByText('80.0')).toBeInTheDocument();
   expect(screen.queryByText('0.0')).not.toBeInTheDocument();
 });
+
+it('KPI 三列满宽且知识点掌握度与班级对比同排配对无孤立空白栏', async () => {
+  mockGetExams.mockResolvedValue({
+    data: { items: [{ id: 7, title: '《数据结构》期中' }], total: 1, page: 1, page_size: 100 },
+  } as never);
+  const { container } = renderAnalytics();
+  await screen.findByText('计科 2401');
+  expect(container.querySelectorAll('.mj-analytics .kpi-grid .kpi')).toHaveLength(3);
+  expect(container.querySelector('.mj-analytics .cols-equal')).not.toBeNull();
+  const halfCols = container.querySelector('.mj-analytics .cols-half');
+  expect(halfCols).not.toBeNull();
+  expect(halfCols?.textContent).toContain('知识点掌握度');
+  expect(halfCols?.textContent).toContain('班级对比');
+});
+
+it('超过 10 道题目时渲染在 .quality-scroll 滚动容器内，且班级提示位于 .head-status 而非 .toolbar', async () => {
+  const manyItems = Array.from({ length: 12 }, (_, idx) => ({
+    question_id: 200 + idx,
+    type: '单选',
+    avg_score: 3.5,
+    correct_rate: 0.7,
+    distribution: { full: 40, partial: 10, zero: 10, total: 60 },
+  }));
+  mockGetExams.mockResolvedValue({
+    data: { items: [{ id: 7, title: '《数据结构》期中' }], total: 1, page: 1, page_size: 100 },
+  } as never);
+  mockGetExamAnalytics.mockResolvedValue({
+    data: { ...ANALYTICS_PAYLOAD, items: manyItems },
+  } as never);
+  const { container } = renderAnalytics();
+  await screen.findByText('第 211 题');
+  const qualityRows = container.querySelectorAll('.quality-scroll tbody tr');
+  expect(qualityRows).toHaveLength(12);
+  fireEvent.mouseDown(screen.getByLabelText('选择班级'));
+  fireEvent.click(await screen.findByTitle('计科 2401'));
+  const note = await screen.findByText('当前已按班级筛选，导出与报告仍为全部班级');
+  expect(note.closest('.head-status')).not.toBeNull();
+  expect(note.closest('.toolbar')).toBeNull();
+});
