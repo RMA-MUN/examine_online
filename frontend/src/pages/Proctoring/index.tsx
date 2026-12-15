@@ -364,6 +364,16 @@ const Proctoring = () => {
           <p className="page-sub">{examTitle}</p>
         </div>
         <div className="toolbar">
+          <Select
+            aria-label="选择考试"
+            style={{ width: 260, maxWidth: '100%' }}
+            placeholder="选择考试"
+            value={examId ?? undefined}
+            onChange={(v) => setExamId(v)}
+            options={exams.map((e) => ({ value: e.id, label: e.title }))}
+            showSearch
+            optionFilterProp="label"
+          />
           <Button onClick={() => setAnnounceOpen(true)}>下发全屏公告</Button>
           <Button danger onClick={() => void handleCloseExam()}>
             结束本场考试
@@ -411,48 +421,7 @@ const Proctoring = () => {
         </div>
       </section>
 
-      <section className="cols-3">
-        <aside className="panel rail">
-          <div className="rail-group">
-            <div className="label">监控范围</div>
-            <div className="rail-list">
-              <Select
-                style={{ width: '100%', marginTop: 10 }}
-                placeholder="选择考试"
-                value={examId ?? undefined}
-                onChange={(v) => setExamId(v)}
-                options={exams.map((e) => ({ value: e.id, label: e.title }))}
-              />
-            </div>
-          </div>
-          <div className="rail-group">
-            <div className="label">图例</div>
-            <div className="stack-sm legend-list">
-              <div className="row">
-                <span className="pill pill-danger">
-                  <i className="pill-dot" />
-                  高风险
-                </span>
-                <span className="legend-text">切屏事件≥3</span>
-              </div>
-              <div className="row">
-                <span className="pill pill-warn">
-                  <i className="pill-dot" />
-                  中风险
-                </span>
-                <span className="legend-text">切屏事件 1–2</span>
-              </div>
-              <div className="row">
-                <span className="pill pill-ok">
-                  <i className="pill-dot" />
-                  正常
-                </span>
-                <span className="legend-text">无切屏事件</span>
-              </div>
-            </div>
-          </div>
-        </aside>
-
+      <section className="proctoring-cols">
         <div className="panel">
           <div className="panel-head">
             <div className="row">
@@ -461,7 +430,7 @@ const Proctoring = () => {
                 {visible.length} / {records.length} 路
               </span>
             </div>
-            <div className="row">
+            <div className="row row-wrap-actions">
               <div className="seg">
                 <button type="button" className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>
                   全部
@@ -494,6 +463,30 @@ const Proctoring = () => {
             </div>
           </div>
           <div className="panel-body">
+            <div className="legend-bar" aria-label="风险图例">
+              <span className="label">风险图例</span>
+              <div className="row">
+                <span className="pill pill-danger">
+                  <i className="pill-dot" />
+                  高风险
+                </span>
+                <span className="legend-text">切屏事件≥3</span>
+              </div>
+              <div className="row">
+                <span className="pill pill-warn">
+                  <i className="pill-dot" />
+                  中风险
+                </span>
+                <span className="legend-text">切屏事件 1–2</span>
+              </div>
+              <div className="row">
+                <span className="pill pill-ok">
+                  <i className="pill-dot" />
+                  正常
+                </span>
+                <span className="legend-text">无切屏事件</span>
+              </div>
+            </div>
             {recordsTotal != null && recordsTotal > 100 && <p className="meta">仅显示前 100，共 {recordsTotal} 条</p>}
             {visible.length > 0 ? (
               <div className="wall">
@@ -504,15 +497,15 @@ const Proctoring = () => {
                     className={`tile${selected?.recordId === s.recordId ? ' on' : ''}`}
                     onClick={() => openDrawer(s)}
                   >
+                    <div className="tile-top">
+                      <span className="tile-mono">{s.name.slice(0, 1)}</span>
+                      <span className={`pill ${RISK_PILL_CLASS[s.risk]}`}>{s.risk}</span>
+                    </div>
                     {s.risk !== '正常' && (
                       <span className="tile-flag">
                         {s.risk} · {s.riskCount} 次
                       </span>
                     )}
-                    <div className="tile-top">
-                      <span className="tile-mono">{s.name.slice(0, 1)}</span>
-                      <span className={`pill ${RISK_PILL_CLASS[s.risk]}`}>{s.risk}</span>
-                    </div>
                     <div className="tile-bot">
                       <div className="tile-name">{s.name}</div>
                       <div className="tile-id">
@@ -534,7 +527,7 @@ const Proctoring = () => {
           </div>
         </div>
 
-        <aside className="rail">
+        <aside className="side-rail">
           <div className="panel">
             <div className="panel-head">
               <span className="title-sm">实时告警</span>
@@ -567,7 +560,7 @@ const Proctoring = () => {
               <span className="title-sm">处置记录</span>
               <span className="meta">今日</span>
             </div>
-            <div className="panel-body stack-sm">
+            <div className="panel-body stack-sm handled-body">
               {handled.length > 0 ? (
                 handled.map((h) => (
                   <div className="between" key={h.id}>

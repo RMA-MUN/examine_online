@@ -395,3 +395,29 @@ it('处置事件成功后立即刷新记录与事件', async () => {
     mockGet.mockResolvedValue({ data: { items: [] } } as never);
   }
 });
+
+it('移除空白左栏，考试选择在页头、图例在监控墙内且告警与监控墙呈两栏', async () => {
+  vi.mocked(getExams).mockResolvedValueOnce({ data: { items: [examItem] } } as never);
+  const { container } = renderProctoring();
+  await screen.findByText('实时监控墙');
+  expect(container.querySelector('.proctoring-cols')).not.toBeNull();
+  expect(container.querySelector('.mj-proctoring .cols-3')).toBeNull();
+  expect(container.querySelector('.page-head .toolbar .ant-select')).not.toBeNull();
+  expect(container.querySelector('.legend-bar')).not.toBeNull();
+});
+
+it('高风险徽标位于监控卡片内部且位于 .tile-top 之后，避免越界突出', async () => {
+  vi.mocked(getExams).mockResolvedValueOnce({ data: { items: [examItem] } } as never);
+  vi.mocked(getExamRecords).mockResolvedValueOnce({
+    data: { items: [recordItems[0]], total: 1, page: 1, page_size: 100 },
+  } as never);
+  const { container } = renderProctoring();
+  await screen.findByText('高风险 · 3 次');
+  const tile = container.querySelector('.wall .tile');
+  expect(tile).not.toBeNull();
+  const children = Array.from(tile?.children ?? []);
+  const topIdx = children.findIndex((el) => el.classList.contains('tile-top'));
+  const flagIdx = children.findIndex((el) => el.classList.contains('tile-flag'));
+  expect(topIdx).toBeGreaterThanOrEqual(0);
+  expect(flagIdx).toBeGreaterThan(topIdx);
+});
