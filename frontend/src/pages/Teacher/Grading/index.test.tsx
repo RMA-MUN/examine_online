@@ -232,3 +232,49 @@ it('考试切换下拉框位于顶部 .page-head 便于切换科目且记录表�
   const tableContent = container.querySelector('.ant-table-content') as HTMLElement | null;
   expect(tableContent?.style.overflowX).toBe('auto');
 });
+
+it('单一页头合并模式切换与规则按钮，工作区使用定比容器与队列列表', async () => {
+  const { container } = renderGrading('/grading?examId=10');
+  await screen.findByText('考试与记录（队列数据源）');
+  expect(container.querySelector('.mj-grading .topbar')).toBeNull();
+  const toolbar = container.querySelector('.mj-grading .page-head .toolbar');
+  expect(toolbar).not.toBeNull();
+  expect(toolbar?.querySelector('.seg')).not.toBeNull();
+  expect(screen.getByRole('button', { name: '阅卷规则' }).closest('.toolbar')).toBe(toolbar);
+  expect(container.querySelector('.grading-workspace')).not.toBeNull();
+  expect(container.querySelector('.queue-list')).not.toBeNull();
+});
+
+it('队列含 30+ 项长姓名记录时全部渲染在 .queue-list 内且中间题干面板头部可收缩', async () => {
+  const manyRecords = Array.from({ length: 32 }, (_, idx) => ({
+    id: idx + 1,
+    exam_id: 10,
+    student_id: idx + 1,
+    score: null,
+    status: 'submitted' as const,
+    switch_count: 0,
+    submit_time: '2026-08-05 11:00:00',
+    student: {
+      id: idx + 1,
+      username: `student_long_username_${idx + 1}`,
+      role: 'student' as const,
+      name: `阿卜杜拉·超长姓名测试学生_${idx + 1}`,
+      email: `s${idx + 1}@example.com`,
+      phone: null,
+      is_active: true,
+      created_at: '2026-01-01 00:00:00',
+    },
+  }));
+  vi.spyOn(gradingApi, 'getExamRecords').mockResolvedValueOnce({
+    code: 200,
+    message: 'success',
+    data: { items: manyRecords, total: 32 },
+  } as never);
+  const { container } = renderGrading('/grading?examId=10');
+  await screen.findByText('阿卜杜拉·超长姓名测试学生_1');
+  fireEvent.click(screen.getByText('按人阅卷'));
+  const queueList = container.querySelector('.queue-list');
+  expect(queueList?.querySelectorAll('.queue-item')).toHaveLength(32);
+  expect(queueList?.querySelectorAll('.queue-main')).toHaveLength(32);
+  expect(container.querySelector('[data-od-id="paper"] .panel-head-main')).not.toBeNull();
+});

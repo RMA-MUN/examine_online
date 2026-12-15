@@ -267,7 +267,7 @@ const Workspace = ({ record, answers, loading, selectedIdx, onSelectIdx, onChang
       <div className="stack" data-od-id="paper">
         <div className="panel">
           <div className="panel-head">
-            <div>
+            <div className="panel-head-main">
               <span className="title-sm">
                 {record.student?.name || `学生 ${record.student_id}`} · {record.student?.username ?? record.student_id}
               </span>
@@ -533,28 +533,28 @@ const Workspace = ({ record, answers, loading, selectedIdx, onSelectIdx, onChang
             >
               提交并下一篇
             </button>
-            <div className="row" style={{ gap: 8 }}>
+            <div className="cols-2" style={{ gap: 8 }}>
               <button
                 type="button"
-                className="btn btn-secondary grow"
+                className="btn btn-secondary"
                 disabled={!current}
                 onClick={() => onNext?.()}
               >
                 下一篇
               </button>
+              <Popconfirm
+                title="确认终评？"
+                description="终评将锁定该生成绩，且要求全部主观题已完成批改。"
+                okText="确认终评"
+                cancelText="取消"
+                disabled={!current}
+                onConfirm={handleFinalize}
+              >
+                <button type="button" className="btn btn-secondary btn-block" disabled={!current}>
+                  终评
+                </button>
+              </Popconfirm>
             </div>
-            <Popconfirm
-              title="确认终评？"
-              description="终评将锁定该生成绩，且要求全部主观题已完成批改。"
-              okText="确认终评"
-              cancelText="取消"
-              disabled={!current}
-              onConfirm={handleFinalize}
-            >
-              <button type="button" className="btn btn-secondary btn-block" disabled={!current}>
-                终评
-              </button>
-            </Popconfirm>
             <p className="meta" style={{ textAlign: 'center' }}>快捷键：Enter 提交并下一篇 · 1–9 勾选评分点</p>
           </div>
         </div>

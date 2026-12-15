@@ -202,34 +202,6 @@ const Grading = () => {
 
   return (
     <div className="mj-grading">
-      <div className="topbar">
-        <span className="crumb">考试运行 / <b>教师阅卷端</b></span>
-        <div className="grow" />
-        <div className="seg" role="tablist" aria-label="阅卷模式">
-          <button
-            type="button"
-            role="tab"
-            data-mode="by-question"
-            className={mode === 'by-question' ? 'on' : ''}
-            onClick={() => setMode('by-question')}
-          >
-            按题阅卷
-          </button>
-          <button
-            type="button"
-            role="tab"
-            data-mode="by-student"
-            className={mode === 'by-student' ? 'on' : ''}
-            onClick={() => setMode('by-student')}
-          >
-            按人阅卷
-          </button>
-        </div>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRulesOpen(true)}>
-          阅卷规则
-        </button>
-      </div>
-
       <section className="page-head">
         <div>
           <h1 className="title-lg">{headTitle}</h1>
@@ -241,9 +213,29 @@ const Grading = () => {
         </div>
         <div className="toolbar">
           <span className="pill pill-info"><i className="pill-dot" />{total} 份答卷</span>
+          <div className="seg" role="tablist" aria-label="阅卷模式">
+            <button
+              type="button"
+              role="tab"
+              data-mode="by-question"
+              className={mode === 'by-question' ? 'on' : ''}
+              onClick={() => setMode('by-question')}
+            >
+              按题阅卷
+            </button>
+            <button
+              type="button"
+              role="tab"
+              data-mode="by-student"
+              className={mode === 'by-student' ? 'on' : ''}
+              onClick={() => setMode('by-student')}
+            >
+              按人阅卷
+            </button>
+          </div>
           <Select
             aria-label="切换考试"
-            style={{ width: 280, maxWidth: '100%' }}
+            style={{ width: 260, maxWidth: '100%' }}
             placeholder="切换要批改的考试 / 科目"
             value={examId}
             onChange={(v: number) => {
@@ -254,6 +246,9 @@ const Grading = () => {
             showSearch
             optionFilterProp="label"
           />
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRulesOpen(true)}>
+            阅卷规则
+          </button>
           {examsTotal != null && examsTotal > 100 && (
             <span className="meta">仅显示前 100，共 {examsTotal} 场</span>
           )}
@@ -288,7 +283,7 @@ const Grading = () => {
         </div>
       </section>
 
-      <section className="cols-3" data-od-id="grading-workspace">
+      <section className="grading-workspace" data-od-id="grading-workspace">
         <div className="panel rail" data-od-id="queue">
           <div className="panel-head">
             <span className="title-sm">阅卷队列</span>
@@ -303,7 +298,7 @@ const Grading = () => {
             </div>
             <div className="bar-thick"><i style={{ width: `${progressPct}%` }} /></div>
           </div>
-          <div className="panel-body flush">
+          <div className="panel-body flush queue-list">
             {mode === 'by-student'
               ? records.map((r) => (
                 <button
@@ -315,7 +310,7 @@ const Grading = () => {
                   <span className="avatar" style={{ width: 26, height: 26, fontSize: 10 }}>
                     {(r.student?.name ?? '?').slice(0, 1)}
                   </span>
-                  <span>
+                  <span className="queue-main">
                     <span className="queue-name">{r.student?.name ?? `学生 ${r.student_id}`}</span>
                     <span className="queue-meta">{r.student?.username ?? ''} · {statusText[r.status]}</span>
                   </span>
@@ -334,7 +329,7 @@ const Grading = () => {
                   <span className="avatar" style={{ width: 26, height: 26, fontSize: 10 }}>
                     {i + 1}
                   </span>
-                  <span>
+                  <span className="queue-main">
                     <span className="queue-name">第 {i + 1} 题 · {a.question?.score ?? 0} 分</span>
                     <span className="queue-meta">{(a.question?.content ?? '').slice(0, 18) || '（无题干）'}</span>
                   </span>
@@ -368,10 +363,10 @@ const Grading = () => {
         onChanged={refreshAfterChange}
       />
 
-      <div className="panel" style={{ marginTop: 16 }}>
+      <div className="panel">
         <div className="panel-head">
           <span className="title-sm">考试与记录（队列数据源）</span>
-          <span className="meta">{examTitle} · 共 {total} 份</span>
+          <span className="meta">{examTitle} · 共 {total} 份 · 点击「阅卷」可打开整卷抽屉</span>
         </div>
         <div className="panel-body">
           <Table
