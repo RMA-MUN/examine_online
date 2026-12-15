@@ -443,32 +443,17 @@ const QuestionBank = () => {
     setKw('');
   };
 
-  const renderRail = (title: string, values: string[], value: string, onPick: (v: string) => void, allLabel: string) => (
-    <div className="rail-group">
-      <div className="label">{title}</div>
-      <div className="rail-list">
-        {[{ v: 'all', label: allLabel }, ...values.map((v) => ({ v, label: v }))].map((o) => {
-          const n = o.v === 'all' ? questions.length : questions.filter((q) => {
-            if (title === '学科') return q.sub === o.v;
-            if (title === '题型') return q.type === o.v;
-            if (title === '难度') return q.level === o.v;
-            return q.know === o.v;
-          }).length;
-          return (
-            <button
-              key={o.v}
-              type="button"
-              className={`rail-opt${value === o.v ? ' on' : ''}`}
-              onClick={() => onPick(o.v)}
-            >
-              <span>{o.label}</span>
-              <span className="num">{n}</span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
+  const buildFilterOptions = (
+    field: 'sub' | 'level' | 'know',
+    values: string[],
+    allLabel: string,
+  ) => [
+    { value: 'all', label: `${allLabel} (${questions.length})` },
+    ...values.map((v) => ({
+      value: v,
+      label: `${v} (${questions.filter((q) => q[field] === v).length})`,
+    })),
+  ];
 
   const levelPill = (l: BankLevel) => (l === '难' ? 'pill-danger' : l === '中' ? 'pill-warn' : 'pill-ok');
 
@@ -478,29 +463,6 @@ const QuestionBank = () => {
 
   return (
     <div className="mj-bank">
-      <div className="bank-topbar">
-        <Input.Search
-          placeholder="搜索题干、知识点或题号"
-          aria-label="搜索题目"
-          value={kw}
-          onChange={(e) => setKw(e.target.value)}
-          onSearch={(v) => setKw(v.trim())}
-          style={{ maxWidth: 320 }}
-        />
-        <div className="grow" />
-        <Button
-          onClick={() => {
-            setImportFile(null);
-            setImportOpen(true);
-          }}
-        >
-          导入题库
-        </Button>
-        <Button type="primary" onClick={openCreateModal}>
-          新建题目
-        </Button>
-      </div>
-
       <section className="page-head">
         <div>
           <h1 className="title-lg">题库与组卷</h1>
@@ -508,42 +470,84 @@ const QuestionBank = () => {
             题库共 <span className="num">{headerTotal}</span> 道题
           </p>
         </div>
+        <div className="toolbar">
+          <Button
+            onClick={() => {
+              setImportFile(null);
+              setImportOpen(true);
+            }}
+          >
+            导入题库
+          </Button>
+          <Button type="primary" onClick={openCreateModal}>
+            新建题目
+          </Button>
+        </div>
       </section>
 
-      <section className="cols-3">
-        <aside className="panel rail" aria-label="筛选条件">
-          <div className="rail-group">
-            <div className="between">
-              <span className="title-sm">筛选条件</span>
-              <Button type="link" size="small" onClick={clearFilters}>
-                重置
-              </Button>
-            </div>
+      <section className="panel bank-filterbar" aria-label="筛选条件">
+        <div className="filter-row">
+          <Input.Search
+            placeholder="搜索题干、知识点或题号"
+            aria-label="搜索题目"
+            value={kw}
+            onChange={(e) => setKw(e.target.value)}
+            onSearch={(v) => setKw(v.trim())}
+            style={{ width: 260, maxWidth: '100%' }}
+          />
+          <Select
+            id="bank-filter-sub"
+            aria-label="筛选学科"
+            value={sub}
+            onChange={setSub}
+            style={{ minWidth: 148 }}
+            options={buildFilterOptions('sub', uniq(questions.map((q) => q.sub)), '全部学科')}
+          />
+          <Select
+            id="bank-filter-level"
+            aria-label="筛选难度"
+            value={level}
+            onChange={setLevel}
+            style={{ minWidth: 124 }}
+            options={buildFilterOptions('level', ['易', '中', '难'], '全部难度')}
+          />
+          <Select
+            id="bank-filter-know"
+            aria-label="筛选知识点"
+            value={know}
+            onChange={setKnow}
+            style={{ minWidth: 156 }}
+            options={buildFilterOptions('know', uniq(questions.map((q) => q.know)), '全部知识点')}
+          />
+          <div className="grow" />
+          <Button type="link" size="small" onClick={clearFilters}>
+            重置筛选
+          </Button>
+        </div>
+        <div className="filter-type-row">
+          <span className="label">题型</span>
+          <div className="seg">
+            {SEG_TYPES.map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={type === t ? 'on' : ''}
+                onClick={() => setType(t)}
+              >
+                {t === 'all' ? '全部' : t}
+              </button>
+            ))}
           </div>
-          {renderRail('学科', uniq(questions.map((q) => q.sub)), sub, setSub, '全部学科')}
-          {renderRail('题型', uniq(questions.map((q) => q.type)), type, (v) => setType(v as SegType), '全部题型')}
-          {renderRail('难度', ['易', '中', '难'], level, setLevel, '全部难度')}
-          {renderRail('知识点', uniq(questions.map((q) => q.know)), know, setKnow, '全部知识点')}
-        </aside>
+        </div>
+      </section>
 
+      <section className="bank-cols">
         <div className="panel">
           <div className="panel-head">
             <div className="row">
               <span className="title-sm">题目列表</span>
               <span className="meta">{filtered.length} 道题</span>
               {total != null && total > 100 && <span className="meta">仅显示前 100，共 {total} 条</span>}
-            </div>
-            <div className="seg">
-              {SEG_TYPES.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  className={type === t ? 'on' : ''}
-                  onClick={() => setType(t)}
-                >
-                  {t === 'all' ? '全部' : t}
-                </button>
-              ))}
             </div>
           </div>
           <div>
@@ -604,13 +608,13 @@ const QuestionBank = () => {
           </div>
         </div>
 
-        <aside className="panel rail" aria-label="组卷篮">
+        <aside className="panel rail basket-panel" aria-label="组卷篮">
           <div className="panel-head">
             <span className="title-sm">组卷篮</span>
             <span className="pill pill-neutral">{basketCount} 题</span>
           </div>
           <div className="panel-body basket-body">
-            <div>
+            <div className="basket-list">
               {basketIds.map((id) => {
                 const q = byId.get(id);
                 if (!q) return null;
@@ -673,14 +677,16 @@ const QuestionBank = () => {
               <span className="label">总分</span>
               <span className="num basket-total-num">{basketTotal}</span>
             </div>
-            <div className="stack-sm">
-              {Object.keys(basketStruct).map((t) => (
-                <div className="between" key={t}>
-                  <span className="meta">{t}</span>
-                  <span className="num meta">{basketStruct[t]} 题</span>
-                </div>
-              ))}
-            </div>
+            {Object.keys(basketStruct).length > 0 && (
+              <div className="basket-struct">
+                {Object.keys(basketStruct).map((t) => (
+                  <div className="between" key={t}>
+                    <span className="meta">{t}</span>
+                    <span className="num meta">{basketStruct[t]} 题</span>
+                  </div>
+                ))}
+              </div>
+            )}
             <Button type="primary" block disabled={basketIds.length === 0} onClick={() => setGenOpen(true)}>
               生成试卷
             </Button>

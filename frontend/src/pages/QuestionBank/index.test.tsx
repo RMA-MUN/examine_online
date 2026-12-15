@@ -448,3 +448,41 @@ it('行内删除调用 deleteQuestion', async () => {
   fireEvent.click(screen.getByText('确 定'));
   await waitFor(() => expect(deleteQuestion).toHaveBeenCalledWith(9));
 });
+
+it('页头置顶、横向筛选条与题目列表/组卷篮两栏布局且题型筛选不重复', async () => {
+  mockedGet.mockResolvedValue({ data: { items: [], total: 0 } } as unknown as never);
+  const { container } = renderBank();
+  await screen.findByText(/没有符合条件的题目/);
+  expect(container.querySelector('.bank-topbar')).toBeNull();
+  expect(container.querySelector('.page-head .toolbar')).not.toBeNull();
+  expect(container.querySelector('.bank-filterbar')).not.toBeNull();
+  expect(container.querySelector('.bank-cols')).not.toBeNull();
+  expect(container.querySelector('.mj-bank .cols-3')).toBeNull();
+  expect(container.querySelectorAll('.bank-filterbar .seg')).toHaveLength(1);
+  expect(container.querySelectorAll('.mj-bank .seg')).toHaveLength(1);
+});
+
+it('组卷篮加入 10+ 题时列表限高在 .basket-list 内、题型汇总用紧凑网格且操作按钮在列表外', async () => {
+  const items = Array.from({ length: 12 }, (_, idx) => ({
+    id: idx + 1,
+    type: ['single', 'multiple', 'judge', 'blank', 'essay'][idx % 5],
+    content: `第 ${idx + 1} 题题干内容`,
+    options: ['A', 'B'],
+    answer: 'A',
+    score: 5,
+    course_id: 3,
+    tags: ['综合'],
+    difficulty: 'medium',
+  }));
+  mockedGet.mockResolvedValue({ data: { items, total: 12 } } as unknown as never);
+  const { container } = renderBank();
+  await screen.findByText('第 12 题题干内容');
+  const addBtns = screen.getAllByRole('button', { name: '加入组卷' });
+  addBtns.forEach((btn) => fireEvent.click(btn));
+  const basketList = container.querySelector('.basket-panel .basket-list');
+  expect(basketList).not.toBeNull();
+  expect(basketList?.querySelectorAll('.basket-row')).toHaveLength(12);
+  expect(container.querySelector('.basket-panel .basket-struct')).not.toBeNull();
+  const genBtn = screen.getByRole('button', { name: '生成试卷' });
+  expect(basketList?.contains(genBtn)).toBe(false);
+});
