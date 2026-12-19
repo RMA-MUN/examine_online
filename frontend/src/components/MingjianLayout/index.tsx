@@ -154,7 +154,7 @@ const MingjianLayout = () => {
             </PageTransition>
           </div>
         </Content>
-        <Footer className="mj-footer">明鉴在线考试与阅卷系统 · 教务管理端 v2.4.0</Footer>
+        <Footer className="mj-footer">明鉴在线考试与阅卷系统 · 教务管理端</Footer>
       </Layout>
     </Layout>
   );
