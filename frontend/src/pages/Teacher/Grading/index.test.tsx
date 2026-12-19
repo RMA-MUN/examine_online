@@ -278,3 +278,94 @@ it('队列含 30+ 项长姓名记录时全部渲染在 .queue-list 内且中间�
   expect(queueList?.querySelectorAll('.queue-main')).toHaveLength(32);
   expect(container.querySelector('[data-od-id="paper"] .panel-head-main')).not.toBeNull();
 });
+
+it('Workspace 渲染单选与多选选项并高亮参考答案与考生选择', () => {
+  const rec: ExamRecord = {
+    id: 1,
+    exam_id: 10,
+    student_id: 1,
+    score: 20,
+    status: 'graded',
+    switch_count: 0,
+    start_time: '2026-08-05 10:00:00',
+    submit_time: '2026-08-05 11:00:00',
+    created_at: '2026-08-05 09:00:00',
+  };
+  const singleAnswer: Answer = {
+    id: 21,
+    record_id: 1,
+    question_id: 201,
+    student_answer: 'C',
+    score: 0,
+    created_at: '2026-08-05 09:00:00',
+    question: {
+      type: 'single',
+      content: 'Java中用于创建对象的关键字是？',
+      options: ['class', 'new', 'this', 'extends'],
+      answer: 'B',
+      score: 20,
+    },
+  };
+  const multipleAnswer: Answer = {
+    id: 22,
+    record_id: 1,
+    question_id: 202,
+    student_answer: 'A, C',
+    score: 10,
+    created_at: '2026-08-05 09:00:00',
+    question: {
+      type: 'multiple',
+      content: '下列哪些属于Java集合框架中的常用接口？',
+      options: ['List', 'Set', 'Map', 'Thread'],
+      answer: 'ABC',
+      score: 20,
+    },
+  };
+
+  const { container, rerender } = render(
+    <App>
+      <Workspace
+        record={rec}
+        answers={[singleAnswer, multipleAnswer]}
+        loading={false}
+        selectedIdx={0}
+        onSelectIdx={vi.fn()}
+      />
+    </App>
+  );
+
+  expect(screen.getByText('选项')).toBeInTheDocument();
+  expect(screen.getByText('class')).toBeInTheDocument();
+  expect(screen.getByText('new')).toBeInTheDocument();
+  expect(screen.getByText('this')).toBeInTheDocument();
+  expect(screen.getByText('extends')).toBeInTheDocument();
+  const singleItems = container.querySelectorAll('.option-item');
+  expect(singleItems).toHaveLength(4);
+  expect(singleItems[1]).toHaveClass('is-ref');
+  expect(singleItems[1]).toHaveTextContent('参考答案');
+  expect(singleItems[2]).toHaveClass('is-wrong');
+  expect(singleItems[2]).toHaveTextContent('考生选择');
+
+  rerender(
+    <App>
+      <Workspace
+        record={rec}
+        answers={[singleAnswer, multipleAnswer]}
+        loading={false}
+        selectedIdx={1}
+        onSelectIdx={vi.fn()}
+      />
+    </App>
+  );
+
+  const multiItems = container.querySelectorAll('.option-item');
+  expect(multiItems).toHaveLength(4);
+  expect(multiItems[0]).toHaveClass('is-ref');
+  expect(multiItems[0]).toHaveTextContent('考生选择');
+  expect(multiItems[1]).toHaveClass('is-ref');
+  expect(multiItems[1]).not.toHaveTextContent('考生选择');
+  expect(multiItems[2]).toHaveClass('is-ref');
+  expect(multiItems[2]).toHaveTextContent('考生选择');
+  expect(multiItems[3]).not.toHaveClass('is-ref');
+  expect(multiItems[3]).not.toHaveClass('is-wrong');
+});

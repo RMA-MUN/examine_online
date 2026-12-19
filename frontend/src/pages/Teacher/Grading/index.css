@@ -384,6 +384,74 @@
   border-left: 3px solid var(--color-success);
 }
 
+.mj-grading .option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mj-grading .option-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-sunken);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--color-text);
+}
+
+.mj-grading .option-item.is-ref {
+  border-color: color-mix(in srgb, var(--color-success) 38%, var(--color-border));
+  background: color-mix(in srgb, var(--color-success) 10%, var(--color-surface-sunken));
+}
+
+.mj-grading .option-item.is-wrong {
+  border-color: color-mix(in srgb, var(--color-accent) 42%, var(--color-border));
+  background: var(--color-accent-light);
+}
+
+.mj-grading .option-key {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 6px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.mj-grading .option-item.is-ref .option-key {
+  border-color: var(--color-success);
+  color: var(--color-success);
+}
+
+.mj-grading .option-item.is-wrong .option-key {
+  border-color: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+.mj-grading .option-text {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.mj-grading .option-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  flex-wrap: wrap;
+}
+
 /* ---------- bar ---------- */
 .mj-grading .bar {
   height: 6px;

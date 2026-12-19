@@ -47,6 +47,13 @@ const clampScore = (value: number | null, full: number) => {
   return Math.max(0, Math.min(full, Math.round(v)));
 };
 
+const parseChoiceKeys = (type?: QuestionType, value?: string | null): Set<string> => {
+  if (type !== 'single' && type !== 'multiple') return new Set();
+  const raw = (value == null ? '' : String(value)).trim().toUpperCase().replace(/[,，\s]+/g, '');
+  if (!raw) return new Set();
+  return new Set(raw.split(''));
+};
+
 const Workspace = ({ record, answers, loading, selectedIdx, onSelectIdx, onChanged, onNext }: WorkspaceProps) => {
   const { message } = App.useApp();
   const [scores, setScores] = useState<Record<number, number>>({});
@@ -90,6 +97,8 @@ const Workspace = ({ record, answers, loading, selectedIdx, onSelectIdx, onChang
   const isObjective = current
     ? ['single', 'multiple', 'judge'].includes(current.question?.type ?? '')
     : false;
+  const refKeys = parseChoiceKeys(current?.question?.type, current?.question?.answer);
+  const stuKeys = parseChoiceKeys(current?.question?.type, current?.student_answer);
 
   const handleSave = async (answer: Answer): Promise<boolean> => {
     setSavingId(answer.id);
@@ -306,6 +315,39 @@ const Workspace = ({ record, answers, loading, selectedIdx, onSelectIdx, onChang
                       <span className="meta" style={{ marginLeft: 8 }}>（{full} 分）</span>
                     </p>
                   </div>
+                  {Array.isArray(current.question?.options) && current.question.options.length > 0 && (
+                    <div>
+                      <div className="label" style={{ marginBottom: 7 }}>选项</div>
+                      <div className="option-list">
+                        {current.question.options.map((opt, idx) => {
+                          const key = String.fromCharCode(65 + idx);
+                          const isRef = refKeys.has(key);
+                          const isStu = stuKeys.has(key);
+                          const cls = isRef
+                            ? 'option-item is-ref'
+                            : isStu
+                              ? 'option-item is-wrong'
+                              : 'option-item';
+                          return (
+                            <div key={`${current.id}-opt-${idx}`} className={cls}>
+                              <span className="option-key">{key}</span>
+                              <span className="option-text">{opt}</span>
+                              {(isRef || isStu) && (
+                                <span className="option-tags">
+                                  {isRef && <span className="pill pill-ok">参考答案</span>}
+                                  {isStu && (
+                                    <span className={`pill ${isRef ? 'pill-info' : 'pill-warn'}`}>
+                                      考生选择
+                                    </span>
+                                  )}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                   <div>
                     <div className="label" style={{ marginBottom: 7 }}>参考答案</div>
                     <p className="answer-box ref">{current.question?.answer || '（无）'}</p>
