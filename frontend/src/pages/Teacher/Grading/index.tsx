@@ -207,8 +207,8 @@ const Grading = () => {
           <h1 className="title-lg">{headTitle}</h1>
           <p className="page-sub">
             {currentAnswer
-              ? `${currentAnswer.question?.content?.slice(0, 24) ?? ''} · 满分 ${currentAnswer.question?.score ?? 0} 分 · AI预评仅供参考`
-              : '简答题 · AI预评仅供参考'}
+              ? `${currentAnswer.question?.content?.slice(0, 24) ?? ''} · 满分 ${currentAnswer.question?.score ?? 0} 分 · AI评分仅供参考，教师可酌情给分`
+              : '简答题 · AI评分仅供参考，教师可酌情给分'}
           </p>
         </div>
         <div className="toolbar">
